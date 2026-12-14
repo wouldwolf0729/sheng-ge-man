@@ -241,7 +241,8 @@
       /*ENGINE-START*/
       // 《笙歌曼》公開版：房主的瀏覽器主持對局（權威狀態只在房主端），
       // 朋友用房間碼透過 WebRTC 直連房主加入，不需要任何帳號。
-      // 每位玩家只會收到自己的身分、手牌與偷看結果（個人化 view）。
+      // 每位玩家只會收到自己的身分、手牌與偷看結果（個人化 view）；
+      // 被偷看的人會知道是誰看的（peekedBy），但不會知道對方看到哪一張。
       var CLUE_TYPES = [
         { type: "時間", faces: ["戊", "亥", "子", "丑"], color: "#5b7fb8" },
         { type: "地點", faces: ["茶室", "貴賓房", "天台花園", "後巷"], color: "#3f9d7a" },
@@ -745,6 +746,13 @@
             peeks: me.peeks.map(function (p) {
               return { round: p.round, targetId: p.targetId, targetName: p.targetName, type: p.type, face: p.face };
             }),
+            // 誰偷看過我的牌：只給身分，不給牌面（type/face 刻意不外流）。
+            peekedBy: state.seats.reduce(function (list, s) {
+              s.peeks.forEach(function (p) {
+                if (p.targetId === me.id) list.push({ round: p.round, byId: s.id, byName: s.name });
+              });
+              return list;
+            }, []),
             investigated: Boolean(state.investigated[me.id]),
             myPlayedCardId: state.roundPlayed[me.id] ? state.roundPlayed[me.id].id : null,
             myPlayed: state.roundPlayed[me.id]
@@ -1568,7 +1576,7 @@
           '<div style="display:flex;flex-direction:column;gap:6px">' + clueRows + "</div></div>" +
           "<div><h3 class=\"font-display\" style=\"margin:0 0 6px;letter-spacing:0.2em;color:var(--gold)\">流程（共三輪）</h3>" +
           '<ol style="margin:0;padding-left:1.25rem">' +
-          "<li><b>調查</b>：每人可隨機偷看任一玩家 1 張手牌後歸還（不可看身分牌）。</li>" +
+          "<li><b>調查</b>：每人可隨機偷看任一玩家 1 張手牌後歸還（不可看身分牌）。被看的玩家會直接知道是誰看的，但不會知道對方看到哪一張。</li>" +
           "<li><b>出牌</b>：先手（持墨花硬幣，每輪順時針輪換）指定一種未曾出過的類型。良人與幫兇須打出指定類型，真兇須打出「非」指定類型。所有牌覆蓋混洗後公開置於桌面，不公開出牌者——桌面上那張異類牌，就是真兇藏的證。</li>" +
           "<li><b>討論</b>：由先手起順時針發言，可以說謊。每人每輪可「觀望」一次，延至最後發言。</li>" +
           "</ol></div>" +
@@ -1775,6 +1783,17 @@
         var myTurnDiscuss = view.phase === "discuss" && view.discussQueue[0] === me.seatId;
         var myTurnAccuse = view.phase === "accuse" && view.accuseQueue[0] === me.seatId;
         var peekThisRound = me.peeks.filter(function (p) { return p.round === view.round; })[0];
+        var peekedBy = me.peekedBy || [];
+        var peekedByThisRound = peekedBy.filter(function (p) { return p.round === view.round; });
+        var peekedByIdsThisRound = {};
+        peekedByThisRound.forEach(function (p) { peekedByIdsThisRound[p.byId] = true; });
+        var peekedByBanner = peekedByThisRound.length && view.phase !== "finished"
+          ? '<section class="panel" role="status" aria-live="polite" style="border-color:var(--rouge);padding:0.85rem 1.25rem">' +
+              '<p style="margin:0;line-height:1.6"><span style="color:var(--rouge)" aria-hidden="true">◉</span> ' +
+              "本輪 <b>" + esc(peekedByThisRound.map(function (p) { return p.byName; }).join("、")) +
+              "</b> 看了你的一張手牌。" +
+              '<span class="small dim">他看到了哪一張，不會顯示。</span></p></section>'
+          : "";
 
         function cardValid(type) {
           if (view.phase !== "play" || !designated) return false;
@@ -1854,7 +1873,7 @@
                 "</span></span></button>";
             }).join("");
             action = '<div><p class="center font-display" style="margin:0;font-size:1.125rem;font-weight:700">調查：偷看一位玩家的一張手牌</p>' +
-              '<p class="small dim center" style="margin:4px 0 0">系統隨機抽一張給你看，看完歸還。結果只有你知道。</p>' +
+              '<p class="small dim center" style="margin:4px 0 0">系統隨機抽一張給你看，看完歸還。對方會直接知道是你看的，但不會知道你看到哪一張。</p>' +
               '<div class="pick-grid" style="margin-top:1rem">' + targets + "</div>" +
               '<div class="center" style="margin-top:12px"><button type="button" class="btn-ghost" data-act="investigate" data-arg="">不調查</button></div></div>';
           }
@@ -2066,6 +2085,8 @@
                 (seat.id === me.seatId ? '<span class="xs" style="color:var(--gold)">（你）</span>' : "") +
                 (seat.isFirst && view.phase !== "finished" ? '<span class="xs" style="color:var(--gold)" title="先手">墨花硬幣</span>' : "") +
                 (seat.isHost ? '<span class="xs" style="color:var(--gold)">房主</span>' : "") +
+                (peekedByIdsThisRound[seat.id] && view.phase !== "finished"
+                  ? '<span class="xs" style="color:var(--rouge);font-weight:700">◉ 本輪看過你的牌</span>' : "") +
                 (seat.role ? roleBadge(seat.role) : "") +
               "</p>" +
               '<p class="xs dim" style="margin:3px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:6px">' +
@@ -2098,8 +2119,15 @@
               return "<li>第" + peek.round + "輪偷看 <b>" + esc(peek.targetName) + "</b>：<b style=\"color:" +
                 typeColor(peek.type) + "\">「" + esc(peek.type) + "・" + esc(peek.face) + "」</b></li>";
             }).join("") + "</ul>";
+        var peekedByRows = peekedBy.length === 0
+          ? '<p class="small dim" style="margin:4px 0 0">還沒有人看過你的牌。</p>'
+          : '<ul class="small" style="list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:4px">' +
+            peekedBy.map(function (p) {
+              return "<li>第" + p.round + "輪 <b>" + esc(p.byName) + "</b> 看了你的一張手牌</li>";
+            }).join("") + "</ul>";
         var notesPanel = '<section class="panel">' + sectionTitle("私 人 筆 記") +
           '<p class="font-display small" style="margin:0;font-weight:700;letter-spacing:0.2em">你的調查紀錄</p>' + peekRows +
+          '<p class="font-display small" style="margin:1rem 0 0;font-weight:700;letter-spacing:0.2em">誰看過你的牌</p>' + peekedByRows +
           '<label for="notes" class="font-display small" style="display:block;margin-top:1rem;font-weight:700;letter-spacing:0.2em">推理筆記</label>' +
           '<textarea id="notes" class="field" rows="4" placeholder="記下誰宣稱出了什麼、誰的說法對不上桌面…" ' +
             'style="margin-top:6px;resize:vertical">' + esc(ui.notes) + "</textarea>" +
@@ -2153,7 +2181,7 @@
 
         return '<main class="wrap" style="max-width:72rem;padding-top:1rem;padding-bottom:4rem">' + header +
           '<div class="game-grid">' +
-            '<div class="stack">' +
+            '<div class="stack">' + peekedByBanner +
               '<section class="panel" style="border-color:var(--gold)">' + action + "</section>" +
               identityPanel + revealsPanel + feedPanel +
             "</div>" +

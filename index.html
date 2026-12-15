@@ -242,7 +242,7 @@
       // 《笙歌曼》公開版：房主的瀏覽器主持對局（權威狀態只在房主端），
       // 朋友用房間碼透過 WebRTC 直連房主加入，不需要任何帳號。
       // 每位玩家只會收到自己的身分、手牌與偷看結果（個人化 view）；
-      // 被偷看的人會知道是誰看的（peekedBy），但不會知道對方看到哪一張。
+      // 調查依順時針輪流進行；被偷看的人會知道是誰看的、以及對方看到哪一張（peekedBy）。
       var CLUE_TYPES = [
         { type: "時間", faces: ["戊", "亥", "子", "丑"], color: "#5b7fb8" },
         { type: "地點", faces: ["茶室", "貴賓房", "天台花園", "後巷"], color: "#3f9d7a" },
@@ -318,7 +318,7 @@
         return {
           code: code, phase: "lobby", round: 0, gameNo: 0, targetCount: targetCount,
           hostSeatId: "", seats: [], firstSeatIdx: 0,
-          designatedType: null, usedTypes: [], investigated: {}, roundPlayed: {},
+          designatedType: null, usedTypes: [], investigated: {}, investigateQueue: [], roundPlayed: {},
           reveals: [], messages: [], discussQueue: [], deferredUsed: [],
           accuseQueue: [], accusations: [], winner: null, nextBotAt: 0,
         };
@@ -383,6 +383,8 @@
         state.accuseQueue = [];
         state.accusations = [];
         state.winner = null;
+        state.investigateQueue = clockwiseFromFirst(state);
+        state.nextBotAt = Date.now() + 1200;
         state.phase = "investigate";
         var first = firstSeat(state);
         systemMsg(state, "第 " + state.gameNo + " 局開演，" + n + " 位賓客入座。墨花硬幣落在" +
@@ -402,6 +404,7 @@
         state.accuseQueue = [];
         state.accusations = [];
         state.winner = null;
+        state.investigateQueue = [];
         state.seats.forEach(function (seat) {
           seat.role = null; seat.hand = []; seat.peeks = [];
           seat.playedHistory = []; seat.botControlled = false;
@@ -419,6 +422,8 @@
           });
         }
         state.investigated[seat.id] = true;
+        state.investigateQueue = state.investigateQueue.filter(function (id) { return id !== seat.id; });
+        state.nextBotAt = Date.now() + 900;
       }
       function doDesignate(state, type) {
         if (!CLUE_TYPES.some(function (c) { return c.type === type; })) throw new Error("未知的線索類型");
@@ -467,6 +472,8 @@
           state.round += 1;
           state.firstSeatIdx = (state.firstSeatIdx + 1) % state.seats.length;
           state.investigated = {};
+          state.investigateQueue = clockwiseFromFirst(state);
+          state.nextBotAt = Date.now() + 1200;
           state.phase = "investigate";
           var first = firstSeat(state);
           systemMsg(state, "第 " + state.round + " 輪。墨花硬幣傳到" + (first ? first.name : "") + "手上，調查開始。");
@@ -634,13 +641,19 @@
         for (var step = 0; step < 300; step++) {
           var now = Date.now();
           if (state.phase === "investigate") {
-            state.seats.forEach(function (seat) {
-              if (isBotSeat(seat) && !state.investigated[seat.id]) botInvestigate(state, seat);
-            });
-            if (state.seats.every(function (s) { return state.investigated[s.id]; })) {
+            var invId = state.investigateQueue[0];
+            if (!invId) {
               state.phase = "designate";
-              state.nextBotAt = now;
+              state.nextBotAt = now + 800;
               continue;
+            }
+            var invSeat = seatById(state, invId);
+            if (!invSeat) { state.investigateQueue.shift(); continue; }
+            if (isBotSeat(invSeat)) {
+              if (now < state.nextBotAt) { if (!forceBot) return; forceBot = false; }
+              botInvestigate(state, invSeat);
+              state.nextBotAt = Math.max(state.nextBotAt, now) + 900 + Math.random() * 600;
+              return; // one investigator per advance, so the turn order is visible
             }
             return;
           }
@@ -746,10 +759,12 @@
             peeks: me.peeks.map(function (p) {
               return { round: p.round, targetId: p.targetId, targetName: p.targetName, type: p.type, face: p.face };
             }),
-            // 誰偷看過我的牌：只給身分，不給牌面（type/face 刻意不外流）。
+            // 誰偷看過我的牌：被看的人知道是誰看的，也知道對方看到哪一張。
             peekedBy: state.seats.reduce(function (list, s) {
               s.peeks.forEach(function (p) {
-                if (p.targetId === me.id) list.push({ round: p.round, byId: s.id, byName: s.name });
+                if (p.targetId === me.id) {
+                  list.push({ round: p.round, byId: s.id, byName: s.name, type: p.type, face: p.face });
+                }
               });
               return list;
             }, []),
@@ -773,6 +788,7 @@
           messages: state.messages.map(function (m) {
             return { id: m.id, round: m.round, seatId: m.seatId, name: m.name, text: m.text, kind: m.kind };
           }),
+          investigateQueue: state.investigateQueue.slice(),
           discussQueue: state.discussQueue.slice(),
           accuseQueue: state.accuseQueue.slice(),
           accusations: state.accusations.map(function (a) { return { seatId: a.seatId, targetId: a.targetId }; }),
@@ -820,6 +836,10 @@
             requireControl(seat);
             if (state.phase !== "investigate") throw new Error("現在不是調查階段");
             if (state.investigated[seat.id]) throw new Error("你這一輪已經調查過了");
+            if (state.investigateQueue[0] !== seat.id) {
+              var currentInv = seatById(state, state.investigateQueue[0]);
+              throw new Error("還沒輪到你調查" + (currentInv ? "，目前輪到" + currentInv.name : ""));
+            }
             doInvestigate(state, seat, args.targetId || null);
             return;
           case "designate":
@@ -917,6 +937,13 @@
         innocent: "從桌面牌面、偷看結果與發言矛盾中剖出真相，良人須（容錯內）全數指對真兇。",
       };
       var PEER_PREFIX = "sgm-public-";
+      var ANNO_SUSPICIONS = [
+        ["", "未註記"], ["innocent", "像良人"], ["slight", "有點可疑"],
+        ["likely", "很像兇手"], ["certain", "幾乎確定是兇手"],
+      ];
+      var ANNO_SUSPICION_LABEL = {
+        innocent: "像良人", slight: "有點可疑", likely: "很像兇手", certain: "幾乎確定是兇手",
+      };
 
       var client = {
         mode: "home", // home | host | guest
@@ -948,6 +975,8 @@
         speakText: "",
         notes: "",
         suspects: [],
+        annotations: {},
+        lastGameNo: 0,
         identityShown: true,
         confirmAbort: false,
         confirmLeave: false,
@@ -1102,7 +1131,7 @@
         client.myToken = host.token;
         client.conns = {};
         ui.fillTarget = targetCount;
-        ui.suspects = []; ui.notes = ""; ui.speakText = "";
+        ui.suspects = []; ui.notes = ""; ui.speakText = ""; ui.annotations = {};
         ui.selectedCard = null; ui.accuseTarget = null;
         ui.confirmAbort = false; ui.confirmLeave = false;
         if (solo) {
@@ -1320,7 +1349,7 @@
               client.connStale = false;
               ui.busy = "";
               if (!isReconnect) {
-                ui.suspects = []; ui.notes = ""; ui.speakText = "";
+                ui.suspects = []; ui.notes = ""; ui.speakText = ""; ui.annotations = {};
                 ui.selectedCard = null; ui.accuseTarget = null;
                 ui.confirmLeave = false;
               }
@@ -1423,6 +1452,7 @@
         ui.busy = "";
         ui.confirmAbort = false;
         ui.confirmLeave = false;
+        ui.annotations = {}; ui.suspects = []; ui.notes = ""; ui.lastGameNo = 0;
         render();
         if (message) setNotice(message);
       }
@@ -1576,9 +1606,9 @@
           '<div style="display:flex;flex-direction:column;gap:6px">' + clueRows + "</div></div>" +
           "<div><h3 class=\"font-display\" style=\"margin:0 0 6px;letter-spacing:0.2em;color:var(--gold)\">流程（共三輪）</h3>" +
           '<ol style="margin:0;padding-left:1.25rem">' +
-          "<li><b>調查</b>：每人可隨機偷看任一玩家 1 張手牌後歸還（不可看身分牌）。被看的玩家會直接知道是誰看的，但不會知道對方看到哪一張。</li>" +
+          "<li><b>調查</b>：由先手起順時針輪流，每人輪到時可隨機偷看任一玩家 1 張手牌後歸還（不可看身分牌），也可以不調查。被看的玩家會直接知道是誰看的，也會知道對方看到哪一張。</li>" +
           "<li><b>出牌</b>：先手（持墨花硬幣，每輪順時針輪換）指定一種未曾出過的類型。良人與幫兇須打出指定類型，真兇須打出「非」指定類型。所有牌覆蓋混洗後公開置於桌面，不公開出牌者——桌面上那張異類牌，就是真兇藏的證。</li>" +
-          "<li><b>討論</b>：由先手起順時針發言，可以說謊。每人每輪可「觀望」一次，延至最後發言。</li>" +
+          "<li><b>討論</b>：由先手起順時針發言，可以說謊。每人每輪可「觀望」一次，延至最後發言。私人筆記裡有註記選單，可用選單記下每個人宣稱打出的牌與嫌疑程度，對照桌面張數找矛盾（只有你看得到）。</li>" +
           "</ol></div>" +
           "<div><h3 class=\"font-display\" style=\"margin:0 0 6px;letter-spacing:0.2em;color:var(--gold)\">指認與勝負</h3>" +
           "<p style=\"margin:0\">三輪結束後，全體依序公開指認真兇，不可棄權或更改。良人陣營必須全數指對才獲勝，否則壞人勝；8～9 人局容許 1 名良人指錯，10～11 人局容許 2 名。</p></div>" +
@@ -1782,17 +1812,28 @@
         var firstName = seatName(view, view.firstSeatId);
         var myTurnDiscuss = view.phase === "discuss" && view.discussQueue[0] === me.seatId;
         var myTurnAccuse = view.phase === "accuse" && view.accuseQueue[0] === me.seatId;
+        var investigateQueue = view.investigateQueue || [];
+        var myTurnInvestigate = view.phase === "investigate" && investigateQueue[0] === me.seatId;
         var peekThisRound = me.peeks.filter(function (p) { return p.round === view.round; })[0];
         var peekedBy = me.peekedBy || [];
         var peekedByThisRound = peekedBy.filter(function (p) { return p.round === view.round; });
         var peekedByIdsThisRound = {};
-        peekedByThisRound.forEach(function (p) { peekedByIdsThisRound[p.byId] = true; });
+        var peekedByCardThisRound = {};
+        peekedByThisRound.forEach(function (p) {
+          peekedByIdsThisRound[p.byId] = true;
+          peekedByCardThisRound[p.byId] = p;
+        });
         var peekedByBanner = peekedByThisRound.length && view.phase !== "finished"
           ? '<section class="panel" role="status" aria-live="polite" style="border-color:var(--rouge);padding:0.85rem 1.25rem">' +
-              '<p style="margin:0;line-height:1.6"><span style="color:var(--rouge)" aria-hidden="true">◉</span> ' +
-              "本輪 <b>" + esc(peekedByThisRound.map(function (p) { return p.byName; }).join("、")) +
-              "</b> 看了你的一張手牌。" +
-              '<span class="small dim">他看到了哪一張，不會顯示。</span></p></section>'
+              peekedByThisRound.map(function (p) {
+                return '<p style="margin:0;line-height:1.6"><span style="color:var(--rouge)" aria-hidden="true">◉</span> 本輪 <b>' +
+                  esc(p.byName) + "</b> " +
+                  (p.type && p.face
+                    ? "看了你的 <b style=\"color:" + typeColor(p.type) + "\">「" + esc(p.type) + "・" + esc(p.face) + "」</b>。"
+                    : "看了你的一張手牌。") +
+                  "</p>";
+              }).join("") +
+            "</section>"
           : "";
 
         function cardValid(type) {
@@ -1801,7 +1842,13 @@
         }
         function seatStatus(seat) {
           switch (view.phase) {
-            case "investigate": return seat.investigated ? "已調查" : "調查中…";
+            case "investigate": {
+              if (seat.investigated) return "已調查";
+              var ii = investigateQueue.indexOf(seat.id);
+              if (ii === 0) return "調查中";
+              if (ii > 0) return "待調查（第 " + (ii + 1) + " 位）";
+              return "";
+            }
             case "designate": return seat.isFirst ? "指定中…" : "等待指定";
             case "play": return seat.played ? "已出牌" : "出牌中…";
             case "discuss": {
@@ -1851,15 +1898,29 @@
             '<p class="small dim" style="margin:4px 0 0">機器人會替你完成每個步驟，你可以旁觀整局。</p>' +
             '<div style="margin-top:12px"><button type="button" class="btn-primary" data-act="untakeover">取消託管，自己來</button></div></div>';
         } else if (view.phase === "investigate") {
+          var invOrderText = investigateQueue.map(function (id) { return seatName(view, id); }).join(" → ");
           if (me.investigated) {
             action = '<div class="center">' +
               (peekThisRound
                 ? "<p style=\"margin:0\">你偷看了 <b>" + esc(peekThisRound.targetName) + "</b>，看到一張 <b style=\"color:" +
                   typeColor(peekThisRound.type) + "\">「" + esc(peekThisRound.type) + "・" + esc(peekThisRound.face) + "」</b></p>"
                 : '<p style="margin:0">你選擇不調查這一輪。</p>') +
-              '<p class="small dim" style="margin:8px 0 0">等待其他人調查：' +
-                esc(pendingNames(function (s) { return s.investigated; }) || "…") +
-                esc(pendingOfflineNote(function (s) { return s.investigated; })) + "</p></div>";
+              (investigateQueue.length
+                ? '<p class="small dim" style="margin:8px 0 0">調查依序進行中，目前輪到 <b>' +
+                  esc(seatName(view, investigateQueue[0])) + "</b>" +
+                  (investigateQueue.length > 1
+                    ? "，接著是 " + esc(investigateQueue.slice(1).map(function (id) { return seatName(view, id); }).join("、"))
+                    : "") + "。</p>" + currentConnWarning(investigateQueue[0])
+                : '<p class="small dim" style="margin:8px 0 0">全員調查完畢。</p>') +
+              "</div>";
+          } else if (!myTurnInvestigate) {
+            var myInvPos = investigateQueue.indexOf(me.seatId);
+            action = '<div class="center"><p class="font-display" style="margin:0;font-size:1.125rem;font-weight:700">調查依序輪流中</p>' +
+              '<p style="margin:8px 0 0"><b>' + esc(seatName(view, investigateQueue[0])) + "</b> 正在調查" +
+              (myInvPos > 0 ? "，你排第 " + (myInvPos + 1) + " 位" : "") + "。</p>" +
+              '<p class="small dim" style="margin:8px 0 0;line-height:1.7">順序：' + esc(invOrderText) +
+              "<br>有人看你的牌時，你會直接知道是誰看的、看到哪一張。</p>" +
+              currentConnWarning(investigateQueue[0]) + "</div>";
           } else {
             var targets = view.seats.filter(function (s) { return s.id !== me.seatId; }).map(function (seat) {
               return '<button type="button" class="pick-btn" aria-label="偷看 ' + esc(seat.name) +
@@ -1872,8 +1933,11 @@
                   : "") +
                 "</span></span></button>";
             }).join("");
-            action = '<div><p class="center font-display" style="margin:0;font-size:1.125rem;font-weight:700">調查：偷看一位玩家的一張手牌</p>' +
-              '<p class="small dim center" style="margin:4px 0 0">系統隨機抽一張給你看，看完歸還。對方會直接知道是你看的，但不會知道你看到哪一張。</p>' +
+            action = '<div><p class="center font-display" style="margin:0;font-size:1.125rem;font-weight:700">輪到你調查：偷看一位玩家的一張手牌</p>' +
+              '<p class="small dim center" style="margin:4px 0 0">系統隨機抽一張給你看，看完歸還。對方會直接知道是你看的，也會知道你看到哪一張。' +
+              (investigateQueue.length > 1
+                ? "你之後依序是 " + esc(investigateQueue.slice(1).map(function (id) { return seatName(view, id); }).join("、")) + "。"
+                : "你是本輪最後一位調查的。") + "</p>" +
               '<div class="pick-grid" style="margin-top:1rem">' + targets + "</div>" +
               '<div class="center" style="margin-top:12px"><button type="button" class="btn-ghost" data-act="investigate" data-arg="">不調查</button></div></div>';
           }
@@ -2071,9 +2135,12 @@
         // ---- players sidebar
         var playerRows = view.seats.map(function (seat) {
           var status = seatStatus(seat);
-          var active = (view.phase === "discuss" && view.discussQueue[0] === seat.id) ||
+          var active = (view.phase === "investigate" && investigateQueue[0] === seat.id) ||
+            (view.phase === "discuss" && view.discussQueue[0] === seat.id) ||
             (view.phase === "accuse" && view.accuseQueue[0] === seat.id);
           var suspected = ui.suspects.indexOf(seat.id) >= 0;
+          var peekCard = peekedByCardThisRound[seat.id];
+          var annoSuspicion = ui.annotations[seat.id] ? ui.annotations[seat.id].suspicion : "";
           return '<li style="display:flex;align-items:center;gap:10px;border-radius:0.75rem;border:1px solid ' +
             (active ? "var(--gold)" : "var(--border)") + ";background:" +
             (seat.id === me.seatId ? "var(--surface2)" : "transparent") + ';padding:8px 12px' +
@@ -2085,8 +2152,14 @@
                 (seat.id === me.seatId ? '<span class="xs" style="color:var(--gold)">（你）</span>' : "") +
                 (seat.isFirst && view.phase !== "finished" ? '<span class="xs" style="color:var(--gold)" title="先手">墨花硬幣</span>' : "") +
                 (seat.isHost ? '<span class="xs" style="color:var(--gold)">房主</span>' : "") +
-                (peekedByIdsThisRound[seat.id] && view.phase !== "finished"
-                  ? '<span class="xs" style="color:var(--rouge);font-weight:700">◉ 本輪看過你的牌</span>' : "") +
+                (peekCard && view.phase !== "finished"
+                  ? '<span class="xs" style="color:var(--rouge);font-weight:700">◉ 看了你的' +
+                    (peekCard.type && peekCard.face ? "「" + esc(peekCard.type) + "・" + esc(peekCard.face) + "」" : "牌") +
+                    "</span>" : "") +
+                (annoSuspicion && view.phase !== "finished"
+                  ? '<span class="xs" style="font-weight:700;color:' +
+                    (annoSuspicion === "innocent" ? "var(--jade)" : annoSuspicion === "slight" ? "#c98a2d" : "var(--rouge)") +
+                    '">註記：' + esc(ANNO_SUSPICION_LABEL[annoSuspicion] || "") + "</span>" : "") +
                 (seat.role ? roleBadge(seat.role) : "") +
               "</p>" +
               '<p class="xs dim" style="margin:3px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:6px">' +
@@ -2123,11 +2196,78 @@
           ? '<p class="small dim" style="margin:4px 0 0">還沒有人看過你的牌。</p>'
           : '<ul class="small" style="list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:4px">' +
             peekedBy.map(function (p) {
-              return "<li>第" + p.round + "輪 <b>" + esc(p.byName) + "</b> 看了你的一張手牌</li>";
+              return "<li>第" + p.round + "輪 <b>" + esc(p.byName) + "</b> 看了你的" +
+                (p.type && p.face
+                  ? "<b style=\"color:" + typeColor(p.type) + "\">「" + esc(p.type) + "・" + esc(p.face) + "」</b>"
+                  : "一張手牌") + "</li>";
             }).join("") + "</ul>";
+        // ---- private annotation menu: record each player's claimed played
+        // card and suspicion with dropdowns, cross-checked against the table.
+        function claimHint(reveal, value) {
+          if (!value || value === "silent") return null;
+          if (value === "other") {
+            return { color: "var(--rouge)", text: "⚠ 宣稱其他類型——只有真兇會打出異類牌（也可能是幫兇在亂局）。" };
+          }
+          var tableCount = reveal.cards.filter(function (c) {
+            return c.type === reveal.designatedType && c.face === value;
+          }).length;
+          var claimants = view.seats.filter(function (s) {
+            var a = ui.annotations[s.id];
+            return a && a.claims && a.claims[reveal.round] === value;
+          }).length;
+          if (tableCount === 0) {
+            return { color: "var(--rouge)", text: "⚠ 桌面上沒有「" + reveal.designatedType + "・" + value + "」，這句話對不上。" };
+          }
+          if (claimants > tableCount) {
+            return { color: "var(--rouge)", text: "⚠ 已有 " + claimants + " 人宣稱「" + value + "」，桌面只有 " + tableCount + " 張，至少一人說謊。" };
+          }
+          return { color: "var(--dim)", text: "桌面有 " + tableCount + " 張「" + value + "」，已記錄 " + claimants + " 人宣稱。" };
+        }
+        var annoBlocks = view.seats.filter(function (s) { return s.id !== me.seatId; }).map(function (seat) {
+          var anno = ui.annotations[seat.id] || { suspicion: "", claims: {} };
+          var suspicionOpts = ANNO_SUSPICIONS.map(function (opt) {
+            return '<option value="' + opt[0] + '"' + (anno.suspicion === opt[0] ? " selected" : "") + ">" + opt[1] + "</option>";
+          }).join("");
+          var claimRows = view.reveals.map(function (reveal) {
+            var clue = CLUE_TYPES.filter(function (c) { return c.type === reveal.designatedType; })[0];
+            var faces = clue ? clue.faces : [];
+            var current = (anno.claims || {})[reveal.round] || "";
+            var opts = '<option value=""' + (current === "" ? " selected" : "") + ">未記錄</option>" +
+              '<option value="silent"' + (current === "silent" ? " selected" : "") + ">沒說</option>" +
+              faces.map(function (face) {
+                return '<option value="' + esc(face) + '"' + (current === face ? " selected" : "") + ">" +
+                  esc(reveal.designatedType + "・" + face) + "</option>";
+              }).join("") +
+              '<option value="other"' + (current === "other" ? " selected" : "") + ">說是其他類型</option>";
+            var hint = claimHint(reveal, current);
+            var selectId = "anno-claim-" + seat.id + "-" + reveal.round;
+            return '<div style="display:grid;grid-template-columns:5.5rem minmax(0,1fr);gap:8px;align-items:center;margin-top:8px">' +
+              '<label class="xs dim" for="' + selectId + '">第' + reveal.round + "輪宣稱出牌</label>" +
+              '<select id="' + selectId + '" class="field" style="padding:6px 8px;font-size:0.875rem" data-anno-seat="' + seat.id +
+                '" data-anno-kind="claim" data-anno-round="' + reveal.round + '" aria-label="註記 ' + esc(seat.name) +
+                " 第" + reveal.round + '輪宣稱打出的牌">' + opts + "</select></div>" +
+              (hint
+                ? '<p class="xs" style="margin:4px 0 0 calc(5.5rem + 8px);line-height:1.6;color:' + hint.color + '">' + esc(hint.text) + "</p>"
+                : "");
+          }).join("");
+          return '<div style="border:1px solid var(--border);border-radius:0.75rem;padding:10px 12px;background:var(--bg)">' +
+            '<div style="display:grid;grid-template-columns:minmax(0,1fr) 9.5rem;gap:8px;align-items:center">' +
+              '<span class="font-display truncate" style="font-weight:700">' + esc(seat.name) + "</span>" +
+              '<select id="anno-suspicion-' + seat.id + '" class="field" style="padding:6px 8px;font-size:0.875rem" data-anno-seat="' +
+                seat.id + '" data-anno-kind="suspicion" aria-label="註記 ' + esc(seat.name) + ' 的嫌疑程度">' +
+                suspicionOpts + "</select></div>" +
+            claimRows + "</div>";
+        }).join("");
+        var annoHtml = '<p class="font-display small" style="margin:1rem 0 0;font-weight:700;letter-spacing:0.2em">註記選單</p>' +
+          '<p class="xs dim" style="margin:4px 0 0;line-height:1.6">用選單記下每個人發言時宣稱打出的牌和嫌疑程度，對照桌面張數找矛盾——真兇宣稱的牌常常對不上。只有你看得到。</p>' +
+          (view.reveals.length === 0
+            ? '<p class="xs dim" style="margin:6px 0 0">桌面公開後，這裡會出現每一輪的「宣稱出牌」選單；嫌疑程度現在就能先註記。</p>'
+            : "") +
+          '<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">' + annoBlocks + "</div>";
         var notesPanel = '<section class="panel">' + sectionTitle("私 人 筆 記") +
           '<p class="font-display small" style="margin:0;font-weight:700;letter-spacing:0.2em">你的調查紀錄</p>' + peekRows +
           '<p class="font-display small" style="margin:1rem 0 0;font-weight:700;letter-spacing:0.2em">誰看過你的牌</p>' + peekedByRows +
+          annoHtml +
           '<label for="notes" class="font-display small" style="display:block;margin-top:1rem;font-weight:700;letter-spacing:0.2em">推理筆記</label>' +
           '<textarea id="notes" class="field" rows="4" placeholder="記下誰宣稱出了什麼、誰的說法對不上桌面…" ' +
             'style="margin-top:6px;resize:vertical">' + esc(ui.notes) + "</textarea>" +
@@ -2194,6 +2334,11 @@
       function render() {
         var view = client.view;
         // Reset per-phase selections when the phase/round changes.
+        if (view && view.gameNo !== ui.lastGameNo) {
+          var hadGame = ui.lastGameNo > 0;
+          ui.lastGameNo = view.gameNo;
+          if (hadGame) { ui.annotations = {}; ui.suspects = []; ui.notes = ""; }
+        }
         var phaseKey = view ? view.phase + ":" + view.round + ":" + view.gameNo : "";
         if (phaseKey !== ui.lastPhaseKey) {
           ui.lastPhaseKey = phaseKey;
@@ -2208,6 +2353,7 @@
         if (focusId && (active.tagName === "TEXTAREA" || active.tagName === "INPUT")) {
           try { selStart = active.selectionStart; selEnd = active.selectionEnd; } catch (e) {}
         }
+        var focusIsSelect = Boolean(focusId && active && active.tagName === "SELECT");
         var feed = document.getElementById("feed");
         var feedNearBottom = !feed || feed.scrollHeight - feed.scrollTop - feed.clientHeight < 80;
 
@@ -2219,7 +2365,7 @@
 
         if (focusId) {
           var el = document.getElementById(focusId);
-          if (el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT")) {
+          if (el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT" || focusIsSelect)) {
             el.focus();
             if (selStart !== null) {
               try { el.setSelectionRange(selStart, selEnd); } catch (e) {}
@@ -2351,6 +2497,17 @@
             break;
           case "dismissNotice": ui.notice = ""; renderOverlay(); break;
         }
+      });
+      document.addEventListener("change", function (event) {
+        var el = event.target;
+        if (!el.getAttribute || !el.getAttribute("data-anno-seat")) return;
+        var seatId = el.getAttribute("data-anno-seat");
+        var kind = el.getAttribute("data-anno-kind");
+        if (!ui.annotations[seatId]) ui.annotations[seatId] = { suspicion: "", claims: {} };
+        if (!ui.annotations[seatId].claims) ui.annotations[seatId].claims = {};
+        if (kind === "suspicion") ui.annotations[seatId].suspicion = el.value;
+        else if (kind === "claim") ui.annotations[seatId].claims[el.getAttribute("data-anno-round")] = el.value;
+        render();
       });
       document.addEventListener("input", function (event) {
         var id = event.target.id;

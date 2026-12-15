@@ -243,6 +243,8 @@
       // 朋友用房間碼透過 WebRTC 直連房主加入，不需要任何帳號。
       // 每位玩家只會收到自己的身分、手牌與偷看結果（個人化 view）；
       // 調查依順時針輪流進行；被偷看的人會知道是誰看的、以及對方看到哪一張（peekedBy）。
+      // 最終指認全體同時操作：accuseQueue 只是「尚未確認」名單（不是順序），
+      // 確認後鎖定不可更改；指認對象在全員確認前不公開，全員確認後一次公開結算。
       var CLUE_TYPES = [
         { type: "時間", faces: ["戊", "亥", "子", "丑"], color: "#5b7fb8" },
         { type: "地點", faces: ["茶室", "貴賓房", "天台花園", "後巷"], color: "#3f9d7a" },
@@ -479,9 +481,10 @@
           systemMsg(state, "第 " + state.round + " 輪。墨花硬幣傳到" + (first ? first.name : "") + "手上，調查開始。");
         } else {
           state.phase = "accuse";
-          state.accuseQueue = clockwiseFromFirst(state);
-          state.nextBotAt = Date.now() + 1400;
-          systemMsg(state, "三輪已畢。請各位依序指認真兇——指認後不可更改，也不可棄權。");
+          // 全體同時指認：accuseQueue 是尚未確認的名單，不是先後順序。
+          state.accuseQueue = state.seats.map(function (s) { return s.id; });
+          state.nextBotAt = Date.now() + 900;
+          systemMsg(state, "三輪已畢。請全體同時指認真兇——選好後按確認，確認後不可更改，也不可棄權。全員確認後一次公開。");
         }
       }
       function finishGame(state) {
@@ -494,6 +497,13 @@
         var allowedWrong = tolerance(state.seats.length);
         state.winner = correct >= innocents.length - allowedWrong ? "innocent" : "evil";
         state.phase = "finished";
+        // 全員確認完畢，一次公開所有指認。
+        var revealText = state.seats.map(function (s) {
+          var acc = state.accusations.filter(function (a) { return a.seatId === s.id; })[0];
+          var target = acc ? seatById(state, acc.targetId) : null;
+          return s.name + "指認" + (target ? target.name : "？");
+        }).join("、");
+        systemMsg(state, "全員指認公開：" + revealText + "。");
         systemMsg(state, state.winner === "innocent"
           ? "真相大白：真兇是" + (killer ? killer.name : "") + "。良人指對 " + correct + "/" + innocents.length + "，良人陣營獲勝。"
           : "迷霧未散：真兇是" + (killer ? killer.name : "") + "。良人僅指對 " + correct + "/" + innocents.length + "，壞人陣營獲勝。");
@@ -697,22 +707,28 @@
             return;
           }
           if (state.phase === "accuse") {
-            var accId = state.accuseQueue[0];
-            if (!accId) { finishGame(state); continue; }
-            var accSeat = seatById(state, accId);
-            if (accSeat && isBotSeat(accSeat)) {
-              if (now < state.nextBotAt) { if (!forceBot) return; forceBot = false; }
-              var targetId = botAccuse(state, accSeat);
-              if (targetId) {
-                state.accusations.push({ seatId: accSeat.id, targetId: targetId });
-                var target = seatById(state, targetId);
-                systemMsg(state, accSeat.name + "指認" + (target ? target.name : "") + "是真兇。");
-              }
-              state.accuseQueue.shift();
-              state.nextBotAt = Math.max(state.nextBotAt, now) + 1100;
-              continue;
+            // 同時指認：機器人不排隊等真人，尚未確認的機器人陸續確認；
+            // 只公開「誰已確認」，對象要等全員確認後才一次公開。
+            state.accuseQueue = state.accuseQueue.filter(function (id) {
+              return seatById(state, id) &&
+                !state.accusations.some(function (a) { return a.seatId === id; });
+            });
+            if (!state.accuseQueue.length) { finishGame(state); continue; }
+            var botAccId = state.accuseQueue.filter(function (id) {
+              var s = seatById(state, id);
+              return s && isBotSeat(s);
+            })[0];
+            if (!botAccId) return; // 只剩真人尚未確認
+            if (now < state.nextBotAt) { if (!forceBot) return; forceBot = false; }
+            var accSeat = seatById(state, botAccId);
+            var targetId = botAccuse(state, accSeat);
+            if (targetId && targetId !== accSeat.id) {
+              state.accusations.push({ seatId: accSeat.id, targetId: targetId });
             }
-            return;
+            state.accuseQueue = state.accuseQueue.filter(function (id) { return id !== accSeat.id; });
+            state.nextBotAt = Math.max(state.nextBotAt, now) + 650 + Math.random() * 550;
+            if (!state.accuseQueue.length) { finishGame(state); continue; }
+            return; // 一次確認一位，讓「已確認」進度看得出來
           }
           return;
         }
@@ -748,7 +764,9 @@
               handCount: s.hand.length,
               investigated: Boolean(state.investigated[s.id]),
               played: Boolean(state.roundPlayed[s.id]),
-              accusedTargetId: acc ? acc.targetId : null,
+              // 同時指認：全員確認前只公開「已確認」，對象僅本人與結算後可見。
+              accused: Boolean(acc),
+              accusedTargetId: acc && (state.phase === "finished" || s.id === me.id) ? acc.targetId : null,
               role: state.phase === "finished" ? s.role : null,
             };
           }),
@@ -773,6 +791,10 @@
             myPlayed: state.roundPlayed[me.id]
               ? { type: state.roundPlayed[me.id].type, face: state.roundPlayed[me.id].face }
               : null,
+            myAccusedTargetId: (function () {
+              var mine = state.accusations.filter(function (a) { return a.seatId === me.id; })[0];
+              return mine ? mine.targetId : null;
+            })(),
             canDefer:
               state.phase === "discuss" &&
               state.discussQueue[0] === me.id &&
@@ -791,7 +813,10 @@
           investigateQueue: state.investigateQueue.slice(),
           discussQueue: state.discussQueue.slice(),
           accuseQueue: state.accuseQueue.slice(),
-          accusations: state.accusations.map(function (a) { return { seatId: a.seatId, targetId: a.targetId }; }),
+          // 結算前只給本人自己的指認，避免先確認的人影響還沒確認的人。
+          accusations: state.accusations
+            .filter(function (a) { return state.phase === "finished" || a.seatId === me.id; })
+            .map(function (a) { return { seatId: a.seatId, targetId: a.targetId }; }),
           winner: state.winner,
         };
       }
@@ -885,14 +910,16 @@
           case "accuse": {
             requireControl(seat);
             if (state.phase !== "accuse") throw new Error("現在不是指認階段");
-            if (state.accuseQueue[0] !== seat.id) throw new Error("還沒輪到你指認");
+            // 同時操作，不用等順序；但確認後鎖定，不能更改。
+            if (state.accusations.some(function (a) { return a.seatId === seat.id; })) {
+              throw new Error("你已確認指認，確認後不能更改");
+            }
             if (args.targetId === seat.id) throw new Error("不能指認自己");
             var target = seatById(state, args.targetId);
             if (!target) throw new Error("找不到這位玩家");
             state.accusations.push({ seatId: seat.id, targetId: target.id });
-            systemMsg(state, seat.name + "指認" + target.name + "是真兇。");
-            state.accuseQueue.shift();
-            state.nextBotAt = Date.now() + 1000;
+            state.accuseQueue = state.accuseQueue.filter(function (id) { return id !== seat.id; });
+            // 不在此公開對象；全員確認後由 finishGame 一次公開。
             return;
           }
           case "setBotControl": {
@@ -1611,7 +1638,7 @@
           "<li><b>討論</b>：由先手起順時針發言，可以說謊。每人每輪可「觀望」一次，延至最後發言。私人筆記裡有註記選單，可用選單記下每個人宣稱打出的牌與嫌疑程度，對照桌面張數找矛盾（只有你看得到）。</li>" +
           "</ol></div>" +
           "<div><h3 class=\"font-display\" style=\"margin:0 0 6px;letter-spacing:0.2em;color:var(--gold)\">指認與勝負</h3>" +
-          "<p style=\"margin:0\">三輪結束後，全體依序公開指認真兇，不可棄權或更改。良人陣營必須全數指對才獲勝，否則壞人勝；8～9 人局容許 1 名良人指錯，10～11 人局容許 2 名。</p></div>" +
+          "<p style=\"margin:0\">三輪結束後，全體同時指認真兇，不用依序等待；選好對象按確認後就不能更改，也不可棄權。全員確認後才一次公開所有指認。良人陣營必須全數指對才獲勝，否則壞人勝；8～9 人局容許 1 名良人指錯，10～11 人局容許 2 名。</p></div>" +
           "</div>";
       }
 
@@ -1811,7 +1838,7 @@
         var designated = view.designatedType;
         var firstName = seatName(view, view.firstSeatId);
         var myTurnDiscuss = view.phase === "discuss" && view.discussQueue[0] === me.seatId;
-        var myTurnAccuse = view.phase === "accuse" && view.accuseQueue[0] === me.seatId;
+        var myAccusedTargetId = me.myAccusedTargetId || null;
         var investigateQueue = view.investigateQueue || [];
         var myTurnInvestigate = view.phase === "investigate" && investigateQueue[0] === me.seatId;
         var peekThisRound = me.peeks.filter(function (p) { return p.round === view.round; })[0];
@@ -1858,11 +1885,10 @@
               return "已發言";
             }
             case "accuse": {
-              if (seat.accusedTargetId) return "指認 " + seatName(view, seat.accusedTargetId);
-              var ai = view.accuseQueue.indexOf(seat.id);
-              if (ai === 0) return "指認中…";
-              if (ai > 0) return "待指認（第 " + (ai + 1) + " 位）";
-              return "";
+              // 同時指認：只顯示誰已確認；對象全員確認後才公開（本人看得到自己的）。
+              if (seat.accusedTargetId) return "已確認指認 " + seatName(view, seat.accusedTargetId);
+              if (seat.accused) return "已確認指認（待公開）";
+              return "指認中…";
             }
             case "finished":
               return seat.accusedTargetId ? "指認 " + seatName(view, seat.accusedTargetId) : "";
@@ -2006,11 +2032,21 @@
               "</div></div>";
           }
         } else if (view.phase === "accuse") {
-          if (!myTurnAccuse) {
-            action = '<p class="center" style="margin:0"><b>' + esc(seatName(view, view.accuseQueue[0])) + "</b> 指認中…" +
-              (view.accuseQueue.length > 1
-                ? "（之後依序：" + esc(view.accuseQueue.slice(1).map(function (id) { return seatName(view, id); }).join("、")) + "）"
-                : "") + "</p>" + currentConnWarning(view.accuseQueue[0]);
+          var accusedCount = view.seats.filter(function (s) { return s.accused; }).length;
+          var accuseProgress = "已確認 " + accusedCount + "／" + view.seats.length + " 人";
+          if (myAccusedTargetId) {
+            // 已確認：鎖定不能改，等其他人同時確認完。
+            action = '<div class="center" role="status" aria-live="polite">' +
+              '<p class="font-display" style="margin:0;font-size:1.125rem;font-weight:700">' +
+                '<span style="color:var(--jade)">✓</span> 已確認指認 <b>' +
+                esc(seatName(view, myAccusedTargetId)) + "</b> 是真兇</p>" +
+              '<p class="small dim" style="margin:8px 0 0;line-height:1.7">確認後不能更改。' + accuseProgress +
+                "，全員確認後一次公開所有指認。" +
+                (accusedCount < view.seats.length
+                  ? "<br>等待確認：" + esc(pendingNames(function (s) { return s.accused; })) +
+                    esc(pendingOfflineNote(function (s) { return s.accused; }))
+                  : "") +
+              "</p></div>";
           } else {
             var accuseBtns = view.seats.filter(function (s) { return s.id !== me.seatId; }).map(function (seat) {
               var sel = ui.accuseTarget === seat.id;
@@ -2023,12 +2059,18 @@
                 (ui.suspects.indexOf(seat.id) >= 0 ? '<span style="color:var(--rouge)" aria-hidden="true">⚑</span>' : "") +
               "</button>";
             }).join("");
-            action = '<div><p class="center font-display" style="margin:0;font-size:1.125rem;font-weight:700">指認真兇——不可更改，不可棄權</p>' +
+            action = '<div><p class="center font-display" style="margin:0;font-size:1.125rem;font-weight:700">全體同時指認真兇</p>' +
+              '<p class="small dim center" style="margin:6px 0 0;line-height:1.7">所有人同時操作，不用等順序。選好對象後按確認，<b>確認後不能更改</b>，也不可棄權；全員確認後才一次公開。' +
+              "<br>" + accuseProgress +
+              (accusedCount > 0 && accusedCount < view.seats.length
+                ? "・尚未確認：" + esc(pendingNames(function (s) { return s.accused; }))
+                : "") +
+              esc(pendingOfflineNote(function (s) { return s.accused; })) + "</p>" +
               '<div class="pick-grid" style="margin-top:1rem">' + accuseBtns + "</div>" +
               '<div class="center" style="margin-top:1rem"><button type="button" data-act="accuse" ' +
                 (ui.accuseTarget ? "" : "disabled") +
                 ' class="font-display" style="border-radius:0.5rem;padding:12px 24px;font-weight:700;letter-spacing:0.2em;color:#fff;background:var(--rouge)">' +
-                (ui.accuseTarget ? "確定指認 " + esc(seatName(view, ui.accuseTarget)) + " 是真兇" : "請先選擇指認對象") +
+                (ui.accuseTarget ? "確認指認 " + esc(seatName(view, ui.accuseTarget)) + " 是真兇（不能改）" : "請先選擇指認對象") +
               "</button></div></div>";
           }
         } else if (view.phase === "finished") {
@@ -2136,8 +2178,7 @@
         var playerRows = view.seats.map(function (seat) {
           var status = seatStatus(seat);
           var active = (view.phase === "investigate" && investigateQueue[0] === seat.id) ||
-            (view.phase === "discuss" && view.discussQueue[0] === seat.id) ||
-            (view.phase === "accuse" && view.accuseQueue[0] === seat.id);
+            (view.phase === "discuss" && view.discussQueue[0] === seat.id);
           var suspected = ui.suspects.indexOf(seat.id) >= 0;
           var peekCard = peekedByCardThisRound[seat.id];
           var annoSuspicion = ui.annotations[seat.id] ? ui.annotations[seat.id].suspicion : "";
@@ -2460,9 +2501,16 @@
             break;
           }
           case "defer": act("defer", {}); break;
-          case "pickAccuse": ui.accuseTarget = arg; render(); break;
+          case "pickAccuse":
+            if (view && view.me && view.me.myAccusedTargetId) break; // 已確認，不能改
+            ui.accuseTarget = arg; render(); break;
           case "accuse":
-            if (ui.accuseTarget) act("accuse", { targetId: ui.accuseTarget });
+            if (ui.accuseTarget && !(view && view.me && view.me.myAccusedTargetId)) {
+              var accuseTargetId = ui.accuseTarget;
+              ui.accuseTarget = null; // 先清掉，避免連點重送；確認後本就不能改
+              act("accuse", { targetId: accuseTargetId });
+              render();
+            }
             break;
           case "toggleIdentity": ui.identityShown = !ui.identityShown; render(); break;
           case "toggleSuspect": {

@@ -231,6 +231,162 @@
       .xs { font-size: 0.75rem; }
       .center { text-align: center; }
       .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+      /* ---- 對局桌面（SCOUT 式版面，深紫金色歌廳風） ---- */
+      .sgm-main { max-width: 92rem; padding-top: 0.5rem; padding-bottom: 3rem; }
+      .sgm-table {
+        border-radius: 1.25rem; padding: 0.9rem; color: #f7ecd2;
+        background:
+          repeating-conic-gradient(from -90deg at 50% 130%, rgba(201,164,92,0.055) 0deg 4deg, transparent 4deg 9deg),
+          radial-gradient(120% 90% at 50% 0%, #3d1e63 0%, #2a1548 55%, #1c0d33 100%);
+        box-shadow: 0 18px 44px rgba(20,8,40,0.45);
+      }
+      .sgm-top { display: flex; gap: 0.6rem; align-items: stretch; }
+      .sgm-round {
+        flex-shrink: 0; border-radius: 0.9rem; background: #12081f; color: #f7ecd2;
+        padding: 0.45rem 1rem; text-align: center; line-height: 1.15;
+        border: 1px solid rgba(201,164,92,0.5);
+      }
+      .sgm-round .r-label { font-size: 0.78rem; letter-spacing: 0.35em; text-indent: 0.35em; color: #c9a45c; }
+      .sgm-round .r-num { font-size: 1.9rem; font-weight: 900; font-family: "Noto Serif TC", "Songti TC", serif; }
+      .sgm-round .r-num small { font-size: 1rem; color: #c9a45c; }
+      .sgm-phasebar {
+        flex: 1; min-width: 0; border-radius: 0.9rem; background: rgba(18,8,31,0.82);
+        border: 1px solid rgba(201,164,92,0.35); padding: 0.55rem 1rem;
+        display: flex; align-items: center; gap: 0.6rem 1rem; flex-wrap: wrap;
+      }
+      .sgm-phasebar .p-name {
+        font-family: "Noto Serif TC", "Songti TC", serif; font-weight: 900;
+        font-size: 1.35rem; letter-spacing: 0.12em; color: #e8c877; white-space: nowrap;
+      }
+      .sgm-phasebar .p-desc { min-width: 0; flex: 1 1 16rem; font-size: 0.9rem; line-height: 1.55; }
+      .sgm-phasebar .p-meta { font-size: 0.78rem; color: #cbb8e8; line-height: 1.5; }
+      .sgm-topbtn {
+        border: 1px solid rgba(201,164,92,0.6); border-radius: 999px; color: #f7ecd2;
+        padding: 6px 14px; font-size: 0.85rem; background: rgba(255,255,255,0.06); white-space: nowrap;
+      }
+      .sgm-mid {
+        display: grid; gap: 1rem; margin-top: 1rem; align-items: start;
+        grid-template-columns: 19rem minmax(0, 1fr) 19rem;
+        grid-template-areas: "players center actions";
+      }
+      .sgm-players { grid-area: players; min-width: 0; }
+      .sgm-center { grid-area: center; min-width: 0; display: flex; flex-direction: column; gap: 0.9rem; }
+      .sgm-actions { grid-area: actions; min-width: 0; }
+      .sgm-players-list {
+        list-style: none; margin: 0; padding: 2px; display: flex; flex-direction: column; gap: 0.5rem;
+        max-height: min(62vh, 38rem); overflow-y: auto; overflow-x: hidden;
+      }
+      .sgm-player {
+        display: grid; grid-template-columns: 2.8rem minmax(0, 1fr) auto; gap: 0.55rem; align-items: start;
+        border-radius: 0.9rem; padding: 0.35rem 0.4rem;
+      }
+      .sgm-player.active { background: rgba(201,164,92,0.16); outline: 1.5px solid #c9a45c; }
+      .sgm-player.me { background: rgba(255,255,255,0.07); }
+      .sgm-avatar {
+        width: 2.8rem; height: 2.8rem; border-radius: 999px; border: 2.5px solid #f7ecd2;
+        display: flex; align-items: center; justify-content: center; color: #fff;
+        font-family: "Noto Serif TC", "Songti TC", serif; font-weight: 900; font-size: 1.2rem;
+        position: relative; flex-shrink: 0;
+      }
+      .sgm-avatar .conn-dot { border-color: #2a1548; }
+      .sgm-capsule {
+        display: flex; align-items: center; gap: 7px; background: #140a24; color: #f7ecd2;
+        border-radius: 999px; padding: 3px 12px 3px 9px; font-size: 0.82rem; font-weight: 700;
+        min-height: 1.8rem; overflow: hidden; white-space: nowrap;
+      }
+      .sgm-capsule .cap-dot { width: 9px; height: 9px; border-radius: 999px; flex-shrink: 0; }
+      .sgm-capsule .cap-status { overflow: hidden; text-overflow: ellipsis; }
+      .sgm-pname { margin: 4px 0 0 6px; line-height: 1.45; font-size: 0.92rem; }
+      .sgm-pname .nm { font-family: "Noto Serif TC", "Songti TC", serif; font-weight: 700; font-size: 1.02rem; color: #e8c877; }
+      .sgm-pname .sub { display: block; font-size: 0.8rem; color: #d8c9f0; }
+      .sgm-flag {
+        border-radius: 999px; padding: 6px; min-height: 2.25rem; min-width: 2.25rem;
+        color: rgba(247,236,210,0.45); font-size: 1rem;
+      }
+      .sgm-flag[aria-pressed="true"] { color: #ff7a66; background: rgba(217,95,75,0.18); }
+      .sgm-takeover {
+        display: block; margin-top: 4px; border: 1px solid rgba(201,164,92,0.6); color: #f7ecd2;
+        border-radius: 999px; padding: 3px 10px; font-size: 0.75rem; min-height: 1.9rem; white-space: nowrap;
+      }
+      .sgm-msgcapsule {
+        align-self: center; max-width: 100%; background: #fdf6e3; color: #2a1548;
+        border-radius: 999px; padding: 0.6rem 1.4rem; font-weight: 700; text-align: center;
+        line-height: 1.5; box-shadow: 0 6px 18px rgba(0,0,0,0.35); overflow-wrap: anywhere;
+      }
+      .sgm-peeked {
+        border: 1.5px solid #d95f4b; background: rgba(169,50,38,0.28); border-radius: 0.9rem;
+        padding: 0.7rem 1rem; line-height: 1.6;
+      }
+      .sgm-tableframe {
+        border: 2px dashed rgba(232,200,119,0.75); border-radius: 1.1rem;
+        background: rgba(10,4,22,0.38); padding: 1rem; min-height: 11rem;
+      }
+      .sgm-actions .dim { color: #d8c9f0; }
+      .sgm-actions .pick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .sgm-actions .pick-btn {
+        background: #fdf6e3; color: #2a1548; border: 3px solid transparent;
+        border-radius: 999px; padding: 0.7rem 1rem; min-height: 3.4rem; font-weight: 700;
+        box-shadow: 0 5px 14px rgba(0,0,0,0.3);
+      }
+      .sgm-actions .pick-btn .dim { color: #6f6350; }
+      .sgm-actions .pick-btn[aria-pressed="true"] { border-color: #d95f4b !important; }
+      .sgm-actions .btn-primary, .sgm-actions .btn-ghost {
+        width: 100%; border-radius: 999px; padding: 0.95rem 1.2rem; font-size: 1.05rem;
+        box-shadow: 0 6px 16px rgba(0,0,0,0.35);
+      }
+      .sgm-actions .btn-primary {
+        background: linear-gradient(180deg, #f2d488, #d9ae4e); color: #2a1548; border: 3px solid #fdf6e3;
+      }
+      .sgm-actions .btn-ghost { background: #fdf6e3; color: #2a1548; border: 3px solid #c9a45c; font-weight: 700; }
+      .sgm-actions .btn-ghost.danger { color: #a93226; border-color: #d95f4b; }
+      .sgm-actions button.font-display:not(.btn-primary):not(.btn-ghost) {
+        width: 100%; border-radius: 999px !important; padding: 0.85rem 1rem !important;
+        box-shadow: 0 5px 14px rgba(0,0,0,0.3); border: 3px solid rgba(253,246,227,0.85);
+      }
+      .sgm-actions button.xs { color: #2a1548; font-weight: 700; }
+      .sgm-actions textarea.field { background: #fdf6e3; color: #2a1548; border-radius: 0.9rem; }
+      .sgm-exit { display: flex; gap: 0.6rem; margin-top: 0.9rem; }
+      .sgm-exit button {
+        flex: 1; border-radius: 0.8rem; background: rgba(18,8,31,0.85); color: #f7ecd2;
+        border: 1px solid rgba(201,164,92,0.45); padding: 0.75rem 0.5rem; font-weight: 700;
+      }
+      .sgm-exit button.danger { color: #ff9a88; border-color: rgba(217,95,75,0.7); }
+      .sgm-handtray {
+        margin-top: 1rem; border-radius: 1.1rem; background: rgba(14,6,28,0.78);
+        border: 1px solid rgba(201,164,92,0.4); padding: 0.9rem 1rem 1.1rem;
+      }
+      .sgm-hand { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-top: 0.8rem; }
+      .sgm-bigcard {
+        flex: 1 1 7.5rem; max-width: 11rem; min-height: 10.5rem; border-radius: 0.9rem;
+        border: 3px solid #fdf6e3; color: #fff8e7; padding: 0.7rem 0.6rem 0.6rem;
+        display: flex; flex-direction: column; align-items: center; text-align: center;
+        box-shadow: 0 10px 22px rgba(0,0,0,0.4); position: relative;
+        transition: transform 0.15s ease, opacity 0.15s ease;
+      }
+      .sgm-bigcard .bc-type { letter-spacing: 0.4em; text-indent: 0.4em; font-size: 0.85rem; font-weight: 700;
+        font-family: "Noto Serif TC", "Songti TC", serif; }
+      .sgm-bigcard .bc-face { flex: 1; display: flex; align-items: center; font-weight: 900; line-height: 1.2;
+        font-family: "Noto Serif TC", "Songti TC", serif; text-shadow: 0 2px 8px rgba(0,0,0,0.35); }
+      .sgm-bigcard .bc-count { font-size: 0.75rem; opacity: 0.9; }
+      .sgm-bigcard.selected { transform: translateY(-10px); border-color: #f2d488; outline: 3px solid #c9a45c; }
+      .sgm-bigcard.dimmed { opacity: 0.35; }
+      .sgm-below { display: grid; gap: 1.25rem; margin-top: 1.25rem; align-items: start; }
+      @media (min-width: 1024px) { .sgm-below { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); } }
+      @media (max-width: 1180px) {
+        .sgm-mid { grid-template-columns: 16rem minmax(0, 1fr) 16rem; }
+      }
+      @media (max-width: 900px) {
+        .sgm-table { padding: 0.6rem; border-radius: 1rem; }
+        .sgm-mid { display: flex; flex-direction: column; }
+        .sgm-center { order: 1; width: 100%; }
+        .sgm-actions { order: 2; width: 100%; }
+        .sgm-players { order: 3; width: 100%; }
+        .sgm-players-list { max-height: 19rem; }
+        .sgm-round .r-num { font-size: 1.5rem; }
+        .sgm-phasebar .p-name { font-size: 1.1rem; }
+        .sgm-bigcard { flex-basis: 28%; min-height: 9rem; }
+      }
     </style>
   </head>
   <body>
@@ -2206,12 +2362,12 @@
           peekedByCardThisRound[p.byId] = p;
         });
         var peekedByBanner = peekedByThisRound.length && view.phase !== "finished"
-          ? '<section class="panel" role="status" aria-live="polite" style="border-color:var(--rouge);padding:0.85rem 1.25rem">' +
+          ? '<section class="sgm-peeked" role="status" aria-live="polite">' +
               peekedByThisRound.map(function (p) {
-                return '<p style="margin:0;line-height:1.6"><span style="color:var(--rouge)" aria-hidden="true">◉</span> 本輪 <b>' +
+                return '<p style="margin:0;line-height:1.6"><span style="color:#ff9a88" aria-hidden="true">◉</span> 本輪 <b>' +
                   esc(p.byName) + "</b> " +
                   (p.type && p.face
-                    ? "看了你的 <b style=\"color:" + typeColor(p.type) + "\">「" + esc(p.type) + "・" + esc(p.face) + "」</b>。"
+                    ? "看了你的 <b>「" + esc(p.type) + "・" + esc(p.face) + "」</b>。"
                     : "看了你的一張手牌。") +
                   "</p>";
               }).join("") +
@@ -2454,56 +2610,75 @@
           "</div>";
         }
 
-        // ---- identity + hand
+        // ---- identity + hand（底部大手牌區）
         var handCards = me.hand.map(function (card) {
           var isPlayed = me.myPlayedCardId === card.id;
           var valid = cardValid(card.type);
           var clickable = view.phase === "play" && !me.myPlayedCardId && valid && !me.botControlled;
-          return '<div style="position:relative">' +
-            clueCard(card, {
-              dimmed: isPlayed || (view.phase === "play" && !me.myPlayedCardId && !valid),
-              selected: ui.selectedCard === card.id,
-              label: card.type + "・" + card.face + (isPlayed ? "（已出牌）" : ""),
-              onClickAction: clickable ? "selectCard" : null,
-              onClickArg: card.id,
-            }) +
-            (isPlayed ? '<span class="xs" style="position:absolute;left:0;right:0;bottom:4px;text-align:center;font-weight:700;color:var(--jade)">已出牌</span>' : "") +
-          "</div>";
+          var dimmed = isPlayed || (view.phase === "play" && !me.myPlayedCardId && !valid);
+          var cls = "sgm-bigcard" + (ui.selectedCard === card.id ? " selected" : "") + (dimmed ? " dimmed" : "");
+          var inner = '<span class="bc-type">' + esc(card.type) + "</span>" +
+            '<span class="bc-face" style="font-size:' + (card.face.length > 2 ? "1.7rem" : "2.6rem") + '">' + esc(card.face) + "</span>" +
+            '<span class="bc-count">' + (isPlayed ? "已出牌" : "全場共 " + faceCopies(card.type, card.face) + " 張") + "</span>";
+          var style = ' style="background:linear-gradient(165deg,' + typeColor(card.type) + "," + typeColor(card.type) + ' 55%,rgba(0,0,0,0.45))"';
+          var label = card.type + "・" + card.face + (isPlayed ? "（已出牌）" : "");
+          if (clickable) {
+            return '<button type="button" class="' + cls + '"' + style + ' aria-label="' + esc(label) +
+              '" aria-pressed="' + (ui.selectedCard === card.id) + '" data-act="selectCard" data-arg="' + card.id + '">' + inner + "</button>";
+          }
+          return '<div class="' + cls + '"' + style + ' aria-label="' + esc(label) + '">' + inner + "</div>";
         }).join("");
-        var identityPanel = '<section class="panel">' +
-          '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">' +
+        var identityPanel = '<section class="sgm-handtray" aria-label="你的手牌">' +
+          '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px">' +
+            '<p class="font-display" style="margin:0;font-size:1.15rem;font-weight:900;letter-spacing:0.15em">你的手牌（' + me.hand.length + " 張）</p>" +
             '<button type="button" aria-label="' + (ui.identityShown ? "隱藏身分" : "查看身分") + '" data-act="toggleIdentity" ' +
-              'class="font-display" style="display:flex;align-items:center;gap:8px;border-radius:0.5rem;padding:10px 16px;font-weight:700;letter-spacing:0.2em;background:var(--ink-panel);color:var(--ink-panel-text);border:1px solid var(--gold)">' +
-              (ui.identityShown && me.role ? "你的身分：" + ROLE_LABEL[me.role] : "你的身分：•••") +
+              'class="font-display" style="display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:7px 16px;font-weight:700;letter-spacing:0.15em;background:#12081f;color:#e8c877;border:1.5px solid #c9a45c">' +
+              (ui.identityShown && me.role ? "身分：" + ROLE_LABEL[me.role] : "身分：•••") +
               '<span aria-hidden="true">' + (ui.identityShown ? "◉" : "◎") + "</span></button>" +
-            (ui.identityShown && me.role
-              ? '<p class="small dim" style="margin:0;min-width:0;flex:1 1 12rem;line-height:1.6">' + esc(ROLE_OBJECTIVE[me.role]) + "</p>"
+            (designated && view.phase !== "finished"
+              ? '<span class="badge" style="background:' + typeColor(designated) + ';color:#fff8e7;font-size:0.9rem;padding:4px 14px">本輪指定「' + esc(designated) + "」</span>"
               : "") +
+            (view.phase === "play" && !me.myPlayedCardId && !me.botControlled
+              ? '<span class="small" style="color:#e8c877;font-weight:700">點選亮起的大牌，再到右側確認出牌</span>' : "") +
           "</div>" +
-          '<p class="font-display" style="margin:1rem 0 0;font-weight:700;letter-spacing:0.2em">你的手牌（' + me.hand.length + " 張）" +
-            (view.phase === "play" && !me.myPlayedCardId
-              ? '<span class="xs dim" style="margin-left:8px;font-weight:400">點選亮起的牌出牌</span>' : "") + "</p>" +
-          '<div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px">' +
-            (handCards || '<p class="small dim" style="margin:0">手牌已出完。</p>') + "</div>" +
+          (ui.identityShown && me.role
+            ? '<p class="small" style="margin:8px 0 0;line-height:1.6;color:#d8c9f0">' + esc(ROLE_OBJECTIVE[me.role]) + "</p>"
+            : "") +
+          '<div class="sgm-hand">' +
+            (handCards || '<p class="small" style="margin:0;color:#d8c9f0">手牌已出完。</p>') + "</div>" +
         "</section>";
 
-        // ---- table reveals
-        var revealsPanel = "";
+        // ---- table reveals（中央虛線框）
+        var revealsPanel;
         if (view.reveals.length > 0) {
-          var revealBlocks = view.reveals.map(function (reveal) {
+          var revealBlocks = view.reveals.slice().reverse().map(function (reveal, ri) {
+            var isLatest = ri === 0;
             var cards = reveal.cards.map(function (card) {
               var off = card.type !== reveal.designatedType;
               return clueCard(card, {
-                size: "sm", highlight: off,
+                size: isLatest ? undefined : "sm", highlight: off,
                 label: card.type + "・" + card.face + (off ? "（異類牌）" : ""),
               });
             }).join("");
-            return '<div><p class="small dim" style="margin:0 0 8px">第 ' + reveal.round + " 輪・指定 <b style=\"color:" +
-              typeColor(reveal.designatedType) + "\">「" + esc(reveal.designatedType) + "」</b>，紅框為真兇藏的異類牌</p>" +
-              '<div style="display:flex;flex-wrap:wrap;gap:6px">' + cards + "</div></div>";
+            return '<div' + (isLatest ? "" : ' style="opacity:0.75;margin-top:1rem"') + '>' +
+              '<p class="small" style="margin:0 0 8px;color:#d8c9f0">第 ' + reveal.round + " 輪・指定 <b style=\"color:#e8c877\">「" +
+              esc(reveal.designatedType) + "」</b>" + (isLatest ? "，紅框為真兇藏的異類牌" : "") + "</p>" +
+              '<div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center">' + cards + "</div></div>";
           }).join("");
-          revealsPanel = '<section class="panel">' + sectionTitle("桌 面 公 開 牌") +
-            '<div style="display:flex;flex-direction:column;gap:1rem">' + revealBlocks + "</div></section>";
+          revealsPanel = '<section class="sgm-tableframe" aria-label="桌面公開牌">' +
+            '<p class="font-display center" style="margin:0 0 10px;font-weight:900;letter-spacing:0.3em;color:#e8c877">桌 面 公 開 牌</p>' +
+            revealBlocks + "</section>";
+        } else {
+          revealsPanel = '<section class="sgm-tableframe center" aria-label="桌面">' +
+            '<p class="font-display" style="margin:1.2rem 0 0;font-size:1.25rem;font-weight:900;letter-spacing:0.2em">' +
+              (view.phase === "designate" ? "等待先手指定線索類型"
+                : view.phase === "play" ? "全員覆蓋出牌中"
+                : "桌面尚無公開牌") + "</p>" +
+            '<p class="small" style="margin:8px auto 1.2rem;max-width:26rem;line-height:1.7;color:#d8c9f0">' +
+              (designated
+                ? "本輪指定「" + esc(designated) + "」：良人與幫兇打出該類型，真兇打出其他類型；全員出完後混洗公開，異類牌就是真兇藏的證。"
+                : "調查結束後，先手指定一種線索類型，全員覆蓋出牌，混洗後公開在這裡。") +
+              (view.usedTypes.length ? "<br>已指定過：" + esc(view.usedTypes.join("、")) : "") + "</p></section>";
         }
 
         // ---- discussion feed
@@ -2529,57 +2704,66 @@
         var feedPanel = '<section class="panel">' + sectionTitle("討 論 紀 錄") +
           '<div id="feed" class="feed">' + feedItems + "</div></section>";
 
-        // ---- players sidebar
-        var playerRows = view.seats.map(function (seat) {
+        // ---- players sidebar（左側玩家列）
+        var SEAT_COLORS = ["#c2185b", "#00897b", "#3949ab", "#e65100", "#6a1b9a", "#2e7d32",
+          "#ad1457", "#1565c0", "#ef6c00", "#4527a0", "#00695c"];
+        var playerRows = view.seats.map(function (seat, seatIdx) {
           var status = seatStatus(seat);
           var active = (view.phase === "investigate" && investigateQueue[0] === seat.id) ||
-            (view.phase === "discuss" && view.discussQueue[0] === seat.id);
+            (view.phase === "discuss" && view.discussQueue[0] === seat.id) ||
+            (view.phase === "designate" && seat.isFirst);
           var suspected = ui.suspects.indexOf(seat.id) >= 0;
           var peekCard = peekedByCardThisRound[seat.id];
           var annoSuspicion = ui.annotations[seat.id] ? ui.annotations[seat.id].suspicion : "";
-          return '<li style="display:flex;align-items:center;gap:10px;border-radius:0.75rem;border:1px solid ' +
-            (active ? "var(--gold)" : "var(--border)") + ";background:" +
-            (seat.id === me.seatId ? "var(--surface2)" : "transparent") + ';padding:8px 12px' +
-            (connInfo(seat).key === "offline" ? ";opacity:0.72" : "") + '">' +
-            avatarWithDot(seat) +
-            '<div style="min-width:0;flex:1">' +
-              '<p class="font-display" style="margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-weight:700;line-height:1.3">' +
-                '<span class="truncate">' + esc(seat.name) + "</span>" +
-                (seat.id === me.seatId ? '<span class="xs" style="color:var(--gold)">（你）</span>' : "") +
-                (seat.isFirst && view.phase !== "finished" ? '<span class="xs" style="color:var(--gold)" title="先手">墨花硬幣</span>' : "") +
-                (seat.isHost ? '<span class="xs" style="color:var(--gold)">房主</span>' : "") +
-                (peekCard && view.phase !== "finished"
-                  ? '<span class="xs" style="color:var(--rouge);font-weight:700">◉ 看了你的' +
-                    (peekCard.type && peekCard.face ? "「" + esc(peekCard.type) + "・" + esc(peekCard.face) + "」" : "牌") +
-                    "</span>" : "") +
-                (annoSuspicion && view.phase !== "finished"
-                  ? '<span class="xs" style="font-weight:700;color:' +
-                    (annoSuspicion === "innocent" ? "var(--jade)" : annoSuspicion === "slight" ? "#c98a2d" : "var(--rouge)") +
-                    '">註記：' + esc(ANNO_SUSPICION_LABEL[annoSuspicion] || "") + "</span>" : "") +
-                (seat.role ? roleBadge(seat.role) : "") +
-              "</p>" +
-              '<p class="xs dim" style="margin:3px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:6px">' +
-                connPill(seat) +
-                "<span>手牌 " + seat.handCount + (status ? "・" + esc(status) : "") + "</span>" +
-              "</p>" +
+          var info = connInfo(seat);
+          var capStatus = status
+            .replace("待調查（第 ", "待調查・第").replace("待發言（第 ", "待發言・第")
+            .replace(" 位）", "位").replace("已確認指認（待公開）", "已確認指認");
+          var dotColor = info.key === "online" ? "#4cb08a" : info.key === "away" ? "#e0a83c"
+            : info.key === "offline" ? "#ff7a66" : "#9a8fb0";
+          var tags = (seat.id === me.seatId ? "（你）" : "") +
+            (seat.isFirst && view.phase !== "finished" ? "・墨花硬幣先手" : "") +
+            (seat.isHost ? "・房主" : "");
+          return '<li class="sgm-player' + (active ? " active" : "") + (seat.id === me.seatId ? " me" : "") + '"' +
+            (info.key === "offline" ? ' style="opacity:0.72"' : "") + ">" +
+            '<span class="sgm-avatar" style="background:' + SEAT_COLORS[seatIdx % SEAT_COLORS.length] +
+              '" aria-hidden="true">' + esc(seat.name.slice(0, 1)) +
+              '<span class="conn-dot ' + info.key + '" title="' + esc(seat.name) + "：" + info.label + '"></span></span>' +
+            '<div style="min-width:0">' +
+              '<span class="sgm-capsule" title="連線狀況：' + info.label + '">' +
+                '<span class="cap-dot" style="background:' + dotColor + '" aria-hidden="true"></span>' +
+                '<span class="cap-status">' + esc(info.label) + (capStatus ? "｜" + esc(capStatus) : "") + "</span></span>" +
+              '<p class="sgm-pname"><span class="nm">' + esc(seat.name) + "</span>" +
+                (tags ? '<span style="color:#e8c877;font-size:0.82rem">' + esc(tags) + "</span>" : "") +
+                (seat.role ? " " + roleBadge(seat.role) : "") +
+                '<span class="sub">手牌 ' + seat.handCount + " 張" +
+                  (peekCard && view.phase !== "finished"
+                    ? '<span style="color:#ff9a88;font-weight:700">・◉ 看了你的' +
+                      (peekCard.type && peekCard.face ? "「" + esc(peekCard.type) + "・" + esc(peekCard.face) + "」" : "牌") + "</span>"
+                    : "") +
+                  (annoSuspicion && view.phase !== "finished"
+                    ? '<span style="font-weight:700;color:' +
+                      (annoSuspicion === "innocent" ? "#7fd6ae" : annoSuspicion === "slight" ? "#e0a83c" : "#ff9a88") +
+                      '">・註記：' + esc(ANNO_SUSPICION_LABEL[annoSuspicion] || "") + "</span>"
+                    : "") +
+                "</span></p>" +
             "</div>" +
-            (seat.id !== me.seatId && view.phase !== "finished"
-              ? '<button type="button" aria-label="' + (suspected ? "取消標記懷疑 " : "標記懷疑 ") + esc(seat.name) +
-                '" aria-pressed="' + suspected + '" data-act="toggleSuspect" data-arg="' + seat.id +
-                '" style="border-radius:0.5rem;padding:8px;min-height:2.25rem;min-width:2.25rem;color:' +
-                (suspected ? "var(--rouge)" : "var(--dim)") + '">⚑</button>'
-              : "") +
-            (me.isHost && !seat.isBot && seat.id !== me.seatId && view.phase !== "finished"
-              ? '<button type="button" data-act="toggleBotControl" data-arg="' + seat.id +
-                '" class="xs" style="border:1px solid var(--border);border-radius:0.5rem;padding:4px 8px;min-height:2rem">' +
-                (seat.botControlled ? "取消託管" : "託管") + "</button>"
-              : "") +
+            '<span>' +
+              (seat.id !== me.seatId && view.phase !== "finished"
+                ? '<button type="button" class="sgm-flag" aria-label="' + (suspected ? "取消標記懷疑 " : "標記懷疑 ") + esc(seat.name) +
+                  '" aria-pressed="' + suspected + '" data-act="toggleSuspect" data-arg="' + seat.id + '">⚑</button>'
+                : "") +
+              (me.isHost && !seat.isBot && seat.id !== me.seatId && view.phase !== "finished"
+                ? '<button type="button" class="sgm-takeover" data-act="toggleBotControl" data-arg="' + seat.id + '">' +
+                  (seat.botControlled ? "取消託管" : "託管") + "</button>"
+                : "") +
+            "</span>" +
           "</li>";
         }).join("");
-        var playersPanel = '<section class="panel">' + sectionTitle("滿 座 賓 客") +
-          '<ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px">' + playerRows + "</ul>" +
-          '<p class="xs dim" style="margin:12px 0 0;line-height:1.6">頭像旁的燈號是連線狀況：<span style="color:var(--jade);font-weight:700">綠＝連線中</span>、<span style="color:#c98a2d;font-weight:700">黃＝連線未回應</span>、<span style="color:var(--rouge);font-weight:700">紅＝離線</span>、灰＝機器人。點旗幟標記你懷疑的對象（只有你看得到）。' +
-          (me.isHost ? "房主可將離席真人的座位「託管」給機器人，避免對局卡住。" : "") + "</p></section>";
+        var playersPanel = '<section class="sgm-players" aria-label="玩家列表">' +
+          '<ul class="sgm-players-list">' + playerRows + "</ul>" +
+          '<p class="xs" style="margin:10px 2px 0;line-height:1.6;color:#cbb8e8">黑膠囊是連線與進度：<span style="color:#7fd6ae;font-weight:700">綠燈連線中</span>、<span style="color:#e0a83c;font-weight:700">黃燈未回應</span>、<span style="color:#ff9a88;font-weight:700">紅燈離線</span>、灰燈機器人。點 ⚑ 標記懷疑對象（只有你看得到）。' +
+          (me.isHost ? "房主可將離席真人的座位「託管」給機器人。" : "") + "</p></section>";
 
         var peekRows = me.peeks.length === 0
           ? '<p class="small dim" style="margin:4px 0 0">尚未偷看過任何人的牌。</p>'
@@ -2669,64 +2853,97 @@
             'style="margin-top:6px;resize:vertical">' + esc(ui.notes) + "</textarea>" +
           '<p class="xs dim" style="margin:4px 0 0">筆記只留在這個分頁，重新整理會消失。</p></section>';
 
-        // ---- header
+        // ---- header（頂部深色狀態列）+ 中央訊息膠囊 + 右下中止/離開
+        var phaseDesc = "";
+        if (me.botControlled) phaseDesc = "你的座位由機器人託管中，可在右側取消託管。";
+        else if (view.phase === "investigate") {
+          phaseDesc = myTurnInvestigate
+            ? "輪到你調查：偷看一位玩家的一張手牌，或選擇不調查。被看的人會知道是你看的、看到哪一張。"
+            : me.investigated ? "你已完成本輪調查，等待其他人依序調查。"
+            : "調查依順時針輪流，目前輪到 " + seatName(view, investigateQueue[0]) + "。";
+        } else if (view.phase === "designate") {
+          phaseDesc = view.firstSeatId === me.seatId
+            ? "你是先手，指定本輪線索類型（已出過的不能再指定）。"
+            : "先手 " + firstName + " 正在指定本輪線索類型。";
+        } else if (view.phase === "play") {
+          phaseDesc = "本輪指定「" + (designated || "") + "」。" +
+            (me.role === "killer" ? "你是真兇，必須打出非指定類型的牌藏證。" : "打出你的「" + (designated || "") + "」牌，覆蓋混洗後公開。");
+        } else if (view.phase === "discuss") {
+          phaseDesc = myTurnDiscuss ? "輪到你發言，可以說謊；也可觀望延至最後。"
+            : seatName(view, view.discussQueue[0]) + " 發言中，依序討論。";
+        } else if (view.phase === "accuse") {
+          phaseDesc = myAccusedTargetId
+            ? "你已確認指認，等待全員確認後一次公開。"
+            : "全體同時指認真兇：選好按確認，確認後不能更改，也不可棄權。";
+        } else if (view.phase === "finished") {
+          phaseDesc = view.winner === "innocent" ? "真相大白，良人陣營獲勝。" : "迷霧未散，壞人陣營獲勝。";
+        }
+        var lastSystem = view.messages.filter(function (m) { return m.kind === "system"; }).pop();
+        var capsuleText = lastSystem ? lastSystem.text : phaseDesc;
         var roundPills = [1, 2, 3].map(function (r) {
           var reveal = view.reveals.filter(function (rv) { return rv.round === r; })[0];
           var current = view.round === r && view.phase !== "accuse" && view.phase !== "finished";
-          return '<span style="display:flex;align-items:center;gap:8px"><span class="font-display xs" style="border-radius:999px;padding:2px 8px;border:1px solid ' +
-            (current ? "var(--gold)" : "var(--border)") + ";color:" + (view.round >= r ? "var(--text)" : "var(--dim)") +
-            ";opacity:" + (view.round >= r ? "1" : "0.55") + '">第' + r + "輪" +
-            (reveal ? "・" + esc(reveal.designatedType) : "") + "</span>" +
-            (r < 3 ? '<span aria-hidden="true">—</span>' : "") + "</span>";
-        }).join("");
-        var header = '<header class="sunburst panel" style="padding:1rem 1.25rem">' +
-          '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px">' +
-            '<p class="font-display" style="margin:0;font-size:1.25rem;font-weight:900;letter-spacing:0.2em">' +
-              (view.phase === "finished" ? "結 算"
+          return '<span class="font-display" style="border-radius:999px;padding:2px 10px;border:1px solid ' +
+            (current ? "#e8c877" : "rgba(201,164,92,0.4)") + ";color:" + (view.round >= r ? "#f7ecd2" : "#9a8fb0") +
+            '">第' + r + "輪" + (reveal ? "・" + esc(reveal.designatedType) : "") + "</span>";
+        }).join('<span aria-hidden="true" style="color:#9a8fb0">—</span>');
+        var header = '<header class="sgm-top">' +
+          '<div class="sgm-round"><div class="r-label">' +
+            (view.phase === "finished" ? "結算" : view.phase === "accuse" ? "指認" : "輪次") + "</div>" +
+            '<div class="r-num">' +
+              (view.phase === "finished" ? "終"
+                : view.phase === "accuse" ? "指認"
+                : view.round + "<small>/3</small>") + "</div></div>" +
+          '<div class="sgm-phasebar">' +
+            '<span class="p-name">' +
+              (view.phase === "finished" ? "結算"
                 : view.phase === "accuse" ? "最終指認"
-                : "第 " + view.round + " 輪・" + PHASE_LABEL[view.phase]) + "</p>" +
-            (designated && view.phase !== "finished"
-              ? '<span class="badge" style="background:' + typeColor(designated) + ';color:#fff8e7;font-size:0.875rem">指定「' + esc(designated) + "」</span>"
-              : "") +
-            (view.phase !== "finished" && view.phase !== "accuse"
-              ? '<span class="small dim">墨花硬幣：' + esc(firstName) + "</span>" : "") +
-            '<span class="badge" style="border:1px solid var(--gold);color:var(--gold)">機器人難度：' +
-              esc(view.botDifficultyLabel || "中等") + "</span>" +
-            '<span style="margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
-              '<span class="xs dim" style="letter-spacing:0.25em">房間 ' + esc(view.code) + "</span>" +
-              '<button type="button" data-act="scrollTracker" class="small" style="border:1px solid var(--border);border-radius:0.5rem;padding:6px 12px">牌面張數</button>' +
-              '<button type="button" data-act="openRules" aria-label="遊戲規則" class="small" style="border:1px solid var(--border);border-radius:0.5rem;padding:6px 12px">規則</button>' +
-              (me.isHost && view.phase !== "finished"
-                ? (ui.confirmAbort
-                    ? '<button type="button" data-act="abort" class="small" style="border:1px solid var(--rouge);border-radius:0.5rem;padding:6px 12px;font-weight:700;color:var(--rouge)">確定中止？</button>'
-                    : '<button type="button" data-act="confirmAbort" class="small dim" style="border:1px solid var(--border);border-radius:0.5rem;padding:6px 12px">中止對局</button>')
-                : "") +
-              (view.phase !== "finished"
-                ? (ui.confirmLeave
-                    ? '<button type="button" data-act="leaveRoom" class="small" style="border:1px solid var(--rouge);border-radius:0.5rem;padding:6px 12px;font-weight:700;color:var(--rouge)">' +
-                        (me.isHost && !client.solo ? "確定離開並關閉房間？" : "確定離開？") + "</button>"
-                    : '<button type="button" data-act="confirmLeave" class="small dim" style="border:1px solid var(--border);border-radius:0.5rem;padding:6px 12px">離開</button>')
-                : "") +
+                : PHASE_LABEL[view.phase] + (designated && view.phase !== "investigate" ? "・" + esc(designated) : "")) + "</span>" +
+            '<span class="p-desc">' + esc(phaseDesc) +
+              '<span class="p-meta" style="display:block">' +
+                (client.solo ? "快速單人測試" : "房間 " + esc(view.code)) + "・" + view.seats.length + " 人・機器人難度：" +
+                esc(view.botDifficultyLabel || "中等") +
+                (view.phase !== "finished" && view.phase !== "accuse" ? "・墨花硬幣：" + esc(firstName) : "") +
+              "</span></span>" +
+            '<span style="display:flex;gap:6px;flex-wrap:wrap">' +
+              '<button type="button" data-act="scrollTracker" class="sgm-topbtn">牌面張數</button>' +
+              '<button type="button" data-act="openRules" aria-label="遊戲規則" class="sgm-topbtn">規則</button>' +
             "</span>" +
-          "</div>" +
-          '<div style="margin-top:10px">' + connectionSummaryHtml(view, false) + "</div>" +
-          '<div class="xs dim" style="margin-top:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">' + roundPills +
-            '<span aria-hidden="true">—</span>' +
-            '<span class="font-display" style="border-radius:999px;padding:2px 8px;border:1px solid ' +
-              (view.phase === "accuse" ? "var(--rouge)" : "var(--border)") + ";opacity:" +
-              (view.phase === "accuse" || view.phase === "finished" ? "1" : "0.55") + '">指認</span>' +
-          "</div></header>";
+          "</div></header>" +
+          '<div class="xs" style="margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">' + roundPills +
+            '<span aria-hidden="true" style="color:#9a8fb0">—</span>' +
+            '<span class="font-display" style="border-radius:999px;padding:2px 10px;border:1px solid ' +
+              (view.phase === "accuse" ? "#d95f4b" : "rgba(201,164,92,0.4)") + ";color:" +
+              (view.phase === "accuse" || view.phase === "finished" ? "#f7ecd2" : "#9a8fb0") + '">指認</span>' +
+          "</div>";
+        var exitButtons = view.phase === "finished" ? "" :
+          '<div class="sgm-exit">' +
+            (me.isHost
+              ? (ui.confirmAbort
+                  ? '<button type="button" class="danger" data-act="abort">確定中止遊戲？</button>'
+                  : '<button type="button" data-act="confirmAbort">中止遊戲</button>')
+              : "") +
+            (ui.confirmLeave
+              ? '<button type="button" class="danger" data-act="leaveRoom">' +
+                  (me.isHost && !client.solo ? "確定離開並關閉房間？" : "確定離開？") + "</button>"
+              : '<button type="button" data-act="confirmLeave">離開</button>') +
+          "</div>";
 
-        return '<main class="wrap" style="max-width:72rem;padding-top:1rem;padding-bottom:4rem">' + header +
-          '<div class="game-grid">' +
-            '<div class="stack">' + peekedByBanner +
-              '<section class="panel" style="border-color:var(--gold)">' + action + "</section>" +
-              identityPanel + revealsPanel + feedPanel +
+        return '<main class="wrap sgm-main"><div class="sgm-table">' + header +
+          '<div class="sgm-mid">' + playersPanel +
+            '<div class="sgm-center">' +
+              '<p class="sgm-msgcapsule" role="status">' + esc(capsuleText) + "</p>" +
+              peekedByBanner + revealsPanel + feedPanel +
             "</div>" +
-            '<div class="stack">' + playersPanel + notesPanel + "</div>" +
+            '<aside class="sgm-actions" aria-label="行動">' + action + exitButtons + "</aside>" +
           "</div>" +
-          trackerHtml(view) +
-        "</main>";
+          identityPanel +
+        "</div>" +
+        '<section class="panel" style="margin-top:1.25rem;padding:0.9rem 1.25rem">' +
+          connectionSummaryHtml(view, false) + "</section>" +
+        '<div class="sgm-below">' + notesPanel +
+          "<div>" + trackerHtml(view) + "</div>" +
+        "</div></main>";
       }
 
       function render() {

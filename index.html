@@ -160,7 +160,7 @@
         border-radius: 999px; border: 2px solid var(--surface);
       }
       .conn-dot.online { background: var(--jade); animation: connPulse 2.4s ease-in-out infinite; }
-      .conn-dot.away { background: #c98a2d; }
+      .conn-dot.away { background: #b57a1e; }
       .conn-dot.offline { background: var(--rouge); }
       .conn-dot.bot { background: var(--dim); }
       @keyframes connPulse {
@@ -302,7 +302,7 @@
       .sgm-pname .sub { display: block; font-size: 0.8rem; color: #d8c9f0; }
       .sgm-flag {
         border-radius: 999px; padding: 6px; min-height: 2.25rem; min-width: 2.25rem;
-        color: rgba(247,236,210,0.45); font-size: 1rem;
+        color: rgba(247,236,210,0.68); font-size: 1rem;
       }
       .sgm-flag[aria-pressed="true"] { color: #ff7a66; background: rgba(217,95,75,0.18); }
       .sgm-takeover {
@@ -346,6 +346,13 @@
       }
       .sgm-actions button.xs { color: #2a1548; font-weight: 700; }
       .sgm-actions textarea.field { background: #fdf6e3; color: #2a1548; border-radius: 0.9rem; }
+      .sgm-actions textarea.field::placeholder { color: #8a7a5c; opacity: 1; }
+      .sgm-actions button:disabled { opacity: 0.55; }
+      /* 深紫桌面裡的主題色面板（如討論紀錄）：底色跟著淺／深主題走，
+         文字必須用主題文字色，不能繼承桌面的奶油色，否則淺色主題下奶油字壓米色底看不見。 */
+      .sgm-table .panel { color: var(--text); }
+      .sgm-table .panel .dim { color: var(--dim); }
+      .field::placeholder { color: var(--dim); opacity: 1; }
       .sgm-exit { display: flex; gap: 0.6rem; margin-top: 0.9rem; }
       .sgm-exit button {
         flex: 1; border-radius: 0.8rem; background: rgba(18,8,31,0.85); color: #f7ecd2;
@@ -405,8 +412,8 @@
         { type: "時間", faces: ["戊", "亥", "子", "丑"], color: "#5b7fb8" },
         { type: "地點", faces: ["茶室", "貴賓房", "天台花園", "後巷"], color: "#3f9d7a" },
         { type: "人物", faces: ["鸝鶯", "翠曲", "夢霞", "素月"], color: "#c25e7e" },
-        { type: "兇器", faces: ["毒藥", "匕首", "鈍器", "繩索"], color: "#b03a2e" },
-        { type: "動機", faces: ["貪財", "仇恨", "情慾", "背叛"], color: "#c98a2d" },
+        { type: "兇器", faces: ["毒藥", "匕首", "鈍器", "繩索"], color: "#c0453a" },
+        { type: "動機", faces: ["貪財", "仇恨", "情慾", "背叛"], color: "#b57a1e" },
       ];
       var FACE_COUNTS = [2, 3, 4, 5];
       var BOT_NAMES = ["老周", "阿珍", "阿福", "麗華", "阿強", "小梅", "阿德", "玉蘭", "阿昌", "秀英"];
@@ -2043,7 +2050,8 @@
           '" aria-label="' + esc(label) + '">' + inner + "</div>";
       }
       function roleBadge(role) {
-        var color = role === "killer" ? "var(--rouge)" : role === "accomplice" ? "#c98a2d" : "var(--jade)";
+        // 身分標籤只出現在深紫桌面的玩家列上，用固定亮色，淺／深主題都看得清。
+        var color = role === "killer" ? "#ff9a88" : role === "accomplice" ? "#e0a83c" : "#7fd6ae";
         return '<span class="badge" style="border:1px solid ' + color + ";color:" + color + '">' +
           ROLE_LABEL[role] + "</span>";
       }
@@ -2057,7 +2065,7 @@
           return { key: "offline", label: seat.botControlled ? "離線・託管中" : "離線", color: "var(--rouge)" };
         }
         if (seat.connState === "away") {
-          return { key: "away", label: seat.botControlled ? "未回應・託管中" : "連線未回應", color: "#c98a2d" };
+          return { key: "away", label: seat.botControlled ? "未回應・託管中" : "連線未回應", color: "#b57a1e" };
         }
         return { key: "online", label: seat.botControlled ? "連線中・託管中" : "連線中", color: "var(--jade)" };
       }
@@ -2076,7 +2084,7 @@
         if (client.solo) return { label: "單機測試（機器人補位）", color: "var(--dim)" };
         if (client.connStatus) return { label: client.connStatus, color: "var(--rouge)" };
         if (client.mode === "guest" && client.connStale) {
-          return { label: "與房主連線未回應，等待中…", color: "#c98a2d" };
+          return { label: "與房主連線未回應，等待中…", color: "#b57a1e" };
         }
         if (client.mode === "host") return { label: "你是房主・主持連線中", color: "var(--jade)" };
         if (client.mode === "guest") return { label: "已連線到房主", color: "var(--jade)" };
@@ -2100,7 +2108,7 @@
             : "") +
           '<span>真人 <b style="color:var(--jade)">' + online.length + "</b>／" + humans.length + " 連線中</span>" +
           (away.length
-            ? '<span style="color:#c98a2d;font-weight:700">未回應 ' + away.length + "：" + esc(names(away)) + "</span>"
+            ? '<span style="color:#b57a1e;font-weight:700">未回應 ' + away.length + "：" + esc(names(away)) + "</span>"
             : "") +
           (offline.length
             ? '<span style="color:var(--rouge);font-weight:700">離線 ' + offline.length + "：" + esc(names(offline)) + "</span>"
@@ -2423,7 +2431,9 @@
           var seat = view.seats.filter(function (s) { return s.id === seatId; })[0];
           if (!seat || seat.isBot || seat.botControlled || connInfo(seat).key === "online") return "";
           var info = connInfo(seat);
-          return '<p class="small center" style="margin:8px 0 0;color:' + info.color + '">' +
+          // 警告文字在深紫桌面上，用固定亮色（主題的 rouge 在淺色模式太暗）。
+          return '<p class="small center" style="margin:8px 0 0;color:' +
+            (info.key === "away" ? "#e0a83c" : "#ff9a88") + '">' +
             esc(seat.name) + " 目前" + info.label + "，對局可能要等他回來" +
             (me.isHost ? "，或由你在玩家列表將其託管給機器人" : "，或請房主將其託管給機器人") + "。</p>";
         }
@@ -2462,7 +2472,7 @@
             var targets = view.seats.filter(function (s) { return s.id !== me.seatId; }).map(function (seat) {
               return '<button type="button" class="pick-btn" aria-label="偷看 ' + esc(seat.name) +
                 ' 的手牌" data-act="investigate" data-arg="' + seat.id + '">' +
-                '<span style="color:var(--gold)" aria-hidden="true">◉</span>' +
+                '<span style="color:#9a7b2d" aria-hidden="true">◉</span>' +
                 '<span style="min-width:0"><span class="font-display truncate" style="display:block;font-weight:700">' + esc(seat.name) + "</span>" +
                 '<span class="xs dim" style="display:block">手牌 ' + seat.handCount + " 張" +
                 (connInfo(seat).key !== "online" && connInfo(seat).key !== "bot"
@@ -2496,7 +2506,7 @@
         } else if (view.phase === "play") {
           if (me.myPlayedCardId) {
             action = '<div class="center"><p class="font-display" style="margin:0;font-size:1.125rem;font-weight:700">' +
-              '<span style="color:var(--jade)">✓</span> 已覆蓋出牌' +
+              '<span style="color:#7fd6ae">✓</span> 已覆蓋出牌' +
               (me.myPlayed ? "：「" + esc(me.myPlayed.type) + "・" + esc(me.myPlayed.face) + "」" : "") + "</p>" +
               '<p class="small dim" style="margin:8px 0 0">等待其他人出牌：' +
               esc(pendingNames(function (s) { return s.played; }) || "…") +
@@ -2529,7 +2539,7 @@
             ];
             var phraseBtns = phrases.map(function (phrase, i) {
               return '<button type="button" aria-label="插入句型：' + esc(phrase) + '" data-act="phrase" data-arg="' + i +
-                '" class="xs" style="border:1px solid var(--border);background:var(--bg);border-radius:999px;padding:4px 12px;min-height:2rem">' +
+                '" class="xs" style="border:1.5px solid #c9a45c;background:#fdf6e3;color:#2a1548;border-radius:999px;padding:6px 14px;min-height:2.25rem">' +
                 esc(phrase) + "</button>";
             }).join("");
             action = '<div><p class="font-display" style="margin:0;font-size:1.125rem;font-weight:700">輪到你發言（可以說謊）</p>' +
@@ -2549,7 +2559,7 @@
             // 已確認：鎖定不能改，等其他人同時確認完。
             action = '<div class="center" role="status" aria-live="polite">' +
               '<p class="font-display" style="margin:0;font-size:1.125rem;font-weight:700">' +
-                '<span style="color:var(--jade)">✓</span> 已確認指認 <b>' +
+                '<span style="color:#7fd6ae">✓</span> 已確認指認 <b>' +
                 esc(seatName(view, myAccusedTargetId)) + "</b> 是真兇</p>" +
               '<p class="small dim" style="margin:8px 0 0;line-height:1.7">確認後不能更改。' + accuseProgress +
                 "，全員確認後一次公開所有指認。" +
@@ -2593,7 +2603,7 @@
           }).length;
           var innocentWin = view.winner === "innocent";
           action = '<div class="center"><p class="font-display" style="margin:0;font-size:1.875rem;font-weight:900;letter-spacing:0.25em;color:' +
-            (innocentWin ? "var(--jade)" : "var(--rouge)") + '">' + (innocentWin ? "良 人 獲 勝" : "壞 人 獲 勝") + "</p>" +
+            (innocentWin ? "#7fd6ae" : "#ff9a88") + '">' + (innocentWin ? "良 人 獲 勝" : "壞 人 獲 勝") + "</p>" +
             '<p style="margin:8px 0 0;line-height:1.7">真兇是 <b>' + esc(killer ? killer.name : "") + "</b>。良人指對 " +
               correct + "／" + innocents.length +
               (view.composition.tolerance > 0 ? "（容錯 " + view.composition.tolerance + " 人）" : "") + "。</p>" +

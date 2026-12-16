@@ -254,6 +254,25 @@
       ];
       var FACE_COUNTS = [2, 3, 4, 5];
       var BOT_NAMES = ["老周", "阿珍", "阿福", "麗華", "阿強", "小梅", "阿德", "玉蘭", "阿昌", "秀英"];
+      // 機器人難度：同一局所有機器人（含託管座位）共用，預設中等＝原本的強度。
+      var BOT_DIFFICULTIES = [
+        { key: "easy", label: "簡單", desc: "調查、出牌與指認多半隨機，常忽略公開線索與張數矛盾，適合新手練習。" },
+        { key: "medium", label: "中等", desc: "會用偷看結果推理、適度說謊與誤導，是原本的機器人強度。" },
+        { key: "hard", label: "困難", desc: "善用公開發言、記牌計數與宣稱矛盾推理，指認鎖定最可疑的人。" },
+        { key: "expert", label: "專家", desc: "完整推理公開資訊與自己的身分目標：良人追矛盾、壞人挑可信的謊言與帶風向對象。只用自己合法可見的資訊，不偷看他人手牌或身分。" },
+      ];
+      function normalizeBotDifficulty(key) {
+        return BOT_DIFFICULTIES.some(function (d) { return d.key === key; }) ? key : "medium";
+      }
+      function botDifficultyLabel(key) {
+        var d = BOT_DIFFICULTIES.filter(function (x) { return x.key === normalizeBotDifficulty(key); })[0];
+        return d ? d.label : "中等";
+      }
+      function botDifficultyDesc(key) {
+        var d = BOT_DIFFICULTIES.filter(function (x) { return x.key === normalizeBotDifficulty(key); })[0];
+        return d ? d.desc : "";
+      }
+      function botLevel(state) { return normalizeBotDifficulty(state && state.botDifficulty); }
       var ROLE_LABEL = { killer: "真兇", accomplice: "幫兇", innocent: "良人" };
       var PHASE_LABEL = {
         lobby: "大廳", investigate: "調查", designate: "指定線索", play: "出牌",
@@ -316,9 +335,10 @@
         for (var i = 0; i < 5; i++) code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
         return code;
       }
-      function newRoomState(code, targetCount) {
+      function newRoomState(code, targetCount, botDifficulty) {
         return {
           code: code, phase: "lobby", round: 0, gameNo: 0, targetCount: targetCount,
+          botDifficulty: normalizeBotDifficulty(botDifficulty),
           hostSeatId: "", seats: [], firstSeatIdx: 0,
           designatedType: null, usedTypes: [], investigated: {}, investigateQueue: [], roundPlayed: {},
           reveals: [], messages: [], discussQueue: [], deferredUsed: [],
@@ -327,7 +347,7 @@
       }
       function makeHumanSeat(name) {
         return {
-          id: uid(), name: name, token: uid() + uid(), isBot: false, botControlled: false,
+          id: uid(), name: name, token: uid() + uid(), isBot: false, botControlled: false, ready: false,
           online: true, connState: "online", lastSeenAt: Date.now(), role: null, hand: [], peeks: [], playedHistory: [],
         };
       }
@@ -336,7 +356,7 @@
         state.seats.forEach(function (s) { used[s.name] = true; });
         var name = BOT_NAMES.filter(function (n) { return !used[n]; })[0] || ("賓客" + (state.seats.length + 1));
         return {
-          id: uid(), name: name, token: null, isBot: true, botControlled: false,
+          id: uid(), name: name, token: null, isBot: true, botControlled: false, ready: false,
           online: true, connState: "bot", lastSeenAt: null, role: null, hand: [], peeks: [], playedHistory: [],
         };
       }
@@ -389,7 +409,8 @@
         state.nextBotAt = Date.now() + 1200;
         state.phase = "investigate";
         var first = firstSeat(state);
-        systemMsg(state, "第 " + state.gameNo + " 局開演，" + n + " 位賓客入座。墨花硬幣落在" +
+        systemMsg(state, "第 " + state.gameNo + " 局開演，" + n + " 位賓客入座。本局機器人難度：「" +
+          botDifficultyLabel(state.botDifficulty) + "」。墨花硬幣落在" +
           (first ? first.name : "") + "手上，由他先手。第一輪，調查開始。");
       }
       function resetToLobby(state) {
@@ -409,7 +430,7 @@
         state.investigateQueue = [];
         state.seats.forEach(function (seat) {
           seat.role = null; seat.hand = []; seat.peeks = [];
-          seat.playedHistory = []; seat.botControlled = false;
+          seat.playedHistory = []; seat.botControlled = false; seat.ready = false;
         });
       }
       function doInvestigate(state, seat, targetId) {
@@ -510,7 +531,54 @@
       }
 
       // ---------------------------------------------------------- bot brain
-      function suspicionScores(state, seat) {
+      // 難度只改變決策品質。所有難度都只用該機器人合法可見的資訊：
+      // 自己的身分／手牌／偷看結果／出牌紀錄、桌面公開牌、公開發言，
+      // 以及「誰看過我的牌、看到哪張」（被看者本來就知道）。
+      // 不讀取其他玩家的身分或手牌內容（手牌張數是公開資訊）。
+      function publicClaims(state, round) {
+        var claims = [];
+        state.messages.forEach(function (m) {
+          if (m.kind !== "speech" || m.round !== round || !m.seatId) return;
+          var match = String(m.text || "").match(/(?:我出的是|我打的是|我的牌是)「([^・」]+)・([^」]+)」/);
+          if (match) claims.push({ seatId: m.seatId, type: match[1], face: match[2] });
+        });
+        return claims;
+      }
+      function tableCountOf(reveal, type, face) {
+        return reveal.cards.filter(function (c) { return c.type === type && c.face === face; }).length;
+      }
+      // 公開發言與桌面張數的矛盾（困難以上才會用）。
+      function claimScores(state, seat) {
+        var scores = {};
+        state.seats.forEach(function (s) { if (s.id !== seat.id) scores[s.id] = 0; });
+        function add(id, delta) { if (id in scores) scores[id] += delta; }
+        state.reveals.forEach(function (reveal) {
+          var claims = publicClaims(state, reveal.round);
+          var byFace = {};
+          claims.forEach(function (c) {
+            if (c.type === reveal.designatedType) byFace[c.face] = (byFace[c.face] || 0) + 1;
+          });
+          claims.forEach(function (c) {
+            if (c.seatId === seat.id) return;
+            if (c.type !== reveal.designatedType) { add(c.seatId, 55); return; }
+            var onTable = tableCountOf(reveal, reveal.designatedType, c.face);
+            if (onTable === 0) add(c.seatId, 75);
+            else if (byFace[c.face] > onTable) add(c.seatId, 45);
+            else add(c.seatId, -8);
+          });
+          // 我偷看過他指定類型的牌：良人必須打出那張，宣稱不同就是在說謊。
+          seat.peeks.forEach(function (peek) {
+            if (peek.type !== reveal.designatedType || peek.round > reveal.round) return;
+            var claim = claims.filter(function (c) { return c.seatId === peek.targetId; })[0];
+            if (claim && claim.type === reveal.designatedType) {
+              add(peek.targetId, claim.face !== peek.face ? 80 : -25);
+            }
+          });
+        });
+        return scores;
+      }
+      function suspicionScores(state, seat, level) {
+        level = level || botLevel(state);
         var scores = {};
         state.seats.forEach(function (s) { if (s.id !== seat.id) scores[s.id] = 0; });
         function add(id, delta) { if (id in scores) scores[id] += delta; }
@@ -520,9 +588,7 @@
               if (peek.round > reveal.round) {
                 add(peek.targetId, 100);
               } else {
-                var onTable = reveal.cards.filter(function (c) {
-                  return c.type === peek.type && c.face === peek.face;
-                }).length;
+                var onTable = tableCountOf(reveal, peek.type, peek.face);
                 var ownPlayed = seat.playedHistory.some(function (p) {
                   return p.round === reveal.round && p.type === peek.type && p.face === peek.face;
                 }) ? 1 : 0;
@@ -537,34 +603,190 @@
             }
           });
         });
+        if (level === "hard" || level === "expert") {
+          var extra = claimScores(state, seat);
+          Object.keys(extra).forEach(function (id) { add(id, extra[id]); });
+        }
+        if (level === "expert") {
+          // 計數排除：已知持有同一張指定牌的人數若多於桌面張數，
+          // 其中必有人沒打出指定牌——真兇就在這些持有者之中。
+          state.reveals.forEach(function (reveal) {
+            var holdersByFace = {};
+            seat.peeks.forEach(function (peek) {
+              if (peek.type !== reveal.designatedType || peek.round > reveal.round) return;
+              if (!holdersByFace[peek.face]) holdersByFace[peek.face] = {};
+              holdersByFace[peek.face][peek.targetId] = true;
+            });
+            var own = seat.playedHistory.filter(function (p) {
+              return p.round === reveal.round && p.type === reveal.designatedType;
+            })[0];
+            Object.keys(holdersByFace).forEach(function (face) {
+              var holders = Object.keys(holdersByFace[face]);
+              var known = holders.length + (own && own.face === face ? 1 : 0);
+              if (known > tableCountOf(reveal, reveal.designatedType, face)) {
+                holders.forEach(function (id) { add(id, 50); });
+              }
+            });
+          });
+        }
         return scores;
       }
-      function mostSuspected(state, seat, excludeDefinitive) {
-        var scores = suspicionScores(state, seat);
-        var best = [], bestScore = -Infinity;
+      function rankedSuspects(state, seat, excludeDefinitive, level) {
+        var scores = suspicionScores(state, seat, level);
+        return state.seats
+          .filter(function (s) {
+            return s.id !== seat.id && !(excludeDefinitive && (scores[s.id] || 0) >= 90);
+          })
+          .map(function (s) { return { seat: s, score: scores[s.id] || 0 }; })
+          .sort(function (a, b) { return b.score - a.score; });
+      }
+      function mostSuspected(state, seat, excludeDefinitive, level) {
+        var ranked = rankedSuspects(state, seat, excludeDefinitive, level);
+        if (!ranked.length) return undefined;
+        var top = ranked.filter(function (r) { return r.score === ranked[0].score; });
+        return pick(top).seat;
+      }
+      // 公開討論裡誰被點名懷疑（壞人帶風向、專家挑嫁禍對象用）。
+      function publicSuspicionScores(state, seat) {
+        var scores = {};
+        state.seats.forEach(function (s) { if (s.id !== seat.id) scores[s.id] = 0; });
+        state.messages.forEach(function (m) {
+          if (m.kind !== "speech" || !m.seatId || m.seatId === seat.id) return;
+          state.seats.forEach(function (s) {
+            if (s.id === seat.id || s.id === m.seatId) return;
+            if (m.text.indexOf("最懷疑" + s.name) >= 0 ||
+                m.text.indexOf("真兇多半是" + s.name) >= 0 ||
+                m.text.indexOf(s.name + "就是真兇") >= 0 ||
+                m.text.indexOf("盯著" + s.name) >= 0 ||
+                m.text.indexOf(s.name + "的說法我不太信") >= 0) {
+              scores[s.id] += 1;
+            }
+          });
+        });
+        return scores;
+      }
+      function framingTarget(state, seat, level) {
+        var suspicion = suspicionScores(state, seat, level);
+        var pub = publicSuspicionScores(state, seat);
+        var excludeAt = seat.role === "accomplice" ? (level === "expert" ? 70 : 90) : Infinity;
+        var candidates = state.seats.filter(function (s) {
+          return s.id !== seat.id && (suspicion[s.id] || 0) < excludeAt;
+        });
+        if (!candidates.length) {
+          candidates = state.seats.filter(function (s) { return s.id !== seat.id; });
+        }
+        var best = null, bestScore = -Infinity;
+        candidates.forEach(function (s) {
+          var score = (pub[s.id] || 0) * 20 + (suspicion[s.id] || 0) * 0.3 +
+            Math.random() * (level === "expert" ? 2 : 10);
+          if (score > bestScore) { bestScore = score; best = s; }
+        });
+        return best || undefined;
+      }
+      function peekedByMeCards(state, seat) {
+        // 被看者合法可見：誰看過我、看到哪張。
+        var seen = [];
         state.seats.forEach(function (s) {
           if (s.id === seat.id) return;
-          var score = scores[s.id] || 0;
-          if (excludeDefinitive && score >= 90) return;
-          if (score > bestScore) { bestScore = score; best = [s]; }
-          else if (score === bestScore) best.push(s);
+          s.peeks.forEach(function (p) {
+            if (p.targetId === seat.id) seen.push({ byId: s.id, type: p.type, face: p.face });
+          });
         });
-        return pick(best);
+        return seen;
       }
       function botInvestigate(state, seat) {
+        var level = botLevel(state);
+        var others = state.seats.filter(function (s) { return s.id !== seat.id && s.hand.length > 0; });
+        if (!others.length) { doInvestigate(state, seat, null); return; }
+        if (level === "easy") {
+          if (Math.random() < 0.25) { doInvestigate(state, seat, null); return; }
+          var easyTarget = pick(others);
+          doInvestigate(state, seat, easyTarget ? easyTarget.id : null);
+          return;
+        }
         var peekedBefore = {};
         seat.peeks.forEach(function (p) { peekedBefore[p.targetId] = true; });
-        var others = state.seats.filter(function (s) { return s.id !== seat.id && s.hand.length > 0; });
-        var fresh = others.filter(function (s) { return !peekedBefore[s.id]; });
-        var target = pick(fresh.length > 0 ? fresh : others);
-        doInvestigate(state, seat, target ? target.id : null);
+        if (level === "medium") {
+          var fresh = others.filter(function (s) { return !peekedBefore[s.id]; });
+          var target = pick(fresh.length > 0 ? fresh : others);
+          doInvestigate(state, seat, target ? target.id : null);
+          return;
+        }
+        var scores = suspicionScores(state, seat, level);
+        var claims = claimScores(state, seat);
+        var best = null, bestScore = -Infinity;
+        others.forEach(function (s) {
+          var score = (scores[s.id] || 0) + (claims[s.id] || 0) * 0.5 +
+            (peekedBefore[s.id] ? 0 : level === "expert" ? 35 : 25) +
+            Math.random() * (level === "expert" ? 4 : 12);
+          if (level === "expert" && seat.role !== "innocent") {
+            // 專家壞人優先調查公開點名懷疑自己的人，掌握對方手牌資訊。
+            var accusedMe = state.messages.some(function (m) {
+              return m.kind === "speech" && m.seatId === s.id &&
+                (m.text.indexOf("最懷疑" + seat.name) >= 0 ||
+                 m.text.indexOf(seat.name + "就是真兇") >= 0);
+            });
+            if (accusedMe) score += 15;
+          }
+          if (score > bestScore) { bestScore = score; best = s; }
+        });
+        doInvestigate(state, seat, best ? best.id : null);
+      }
+      function botDesignateType(state, seat, unused) {
+        var level = botLevel(state);
+        if (level === "easy" || level === "medium") return pick(unused);
+        var seenMine = peekedByMeCards(state, seat);
+        var best = null, bestScore = -Infinity;
+        unused.forEach(function (type) {
+          var peekedTargets = {};
+          seat.peeks.forEach(function (p) {
+            if (p.type === type) peekedTargets[p.targetId] = true;
+          });
+          var score = Object.keys(peekedTargets).length * 20 +
+            Math.random() * (level === "expert" ? 3 : 10);
+          var myCard = seat.hand.filter(function (c) { return c.type === type; })[0];
+          var myCardSeen = myCard && seenMine.some(function (p) {
+            return p.type === myCard.type && p.face === myCard.face;
+          });
+          if (seat.role === "killer") {
+            // 指定別人看過我那張牌的類型，等於自曝沒打出指定牌。
+            if (myCardSeen) score -= level === "expert" ? 120 : 60;
+            var bestOff = Math.max.apply(null, seat.hand
+              .filter(function (c) { return c.type !== type; })
+              .map(function (c) { return faceCopies(c.type, c.face); })
+              .concat([0]));
+            score += bestOff * 5;
+          } else if (myCard) {
+            score += faceCopies(myCard.type, myCard.face) * 3;
+          }
+          if (score > bestScore) { bestScore = score; best = type; }
+        });
+        return best || pick(unused);
       }
       function botPlay(state, seat) {
         var designated = state.designatedType;
         if (!designated) return;
+        var level = botLevel(state);
         var card;
         if (seat.role === "killer") {
-          card = pick(seat.hand.filter(function (c) { return c.type !== designated; }));
+          var options = seat.hand.filter(function (c) { return c.type !== designated; });
+          if (level === "easy" || level === "medium" || options.length <= 1) {
+            card = pick(options);
+          } else {
+            var seenMine = peekedByMeCards(state, seat);
+            var bestScore = -Infinity;
+            options.forEach(function (c) {
+              var onTable = 0;
+              state.reveals.forEach(function (r) { onTable += tableCountOf(r, c.type, c.face); });
+              var seen = seenMine.some(function (p) { return p.type === c.type && p.face === c.face; });
+              var score = faceCopies(c.type, c.face) * (level === "expert" ? 14 : 12) -
+                onTable * (level === "expert" ? 25 : 18) -
+                (seen ? (level === "expert" ? 120 : 45) : 0) -
+                (level === "expert" && state.usedTypes.indexOf(c.type) >= 0 ? 8 : 0) +
+                Math.random() * (level === "expert" ? 2 : 8);
+              if (score > bestScore) { bestScore = score; card = c; }
+            });
+          }
         } else {
           card = seat.hand.filter(function (c) { return c.type === designated; })[0];
         }
@@ -584,64 +806,150 @@
         function (n) { return n + "的說法我不太信，先盯著他。"; },
         function (n) { return "要我說，真兇多半是" + n + "。"; },
       ];
+      function plausibleClaimFace(state, seat, designated, tableFaces) {
+        // 挑一張「還沒被宣稱滿」的桌面牌面來宣稱，不會一開口就被張數拆穿。
+        var claims = publicClaims(state, state.round).filter(function (c) {
+          return c.type === designated && c.seatId !== seat.id;
+        });
+        var counts = {}, claimed = {};
+        tableFaces.forEach(function (f) { counts[f] = (counts[f] || 0) + 1; });
+        claims.forEach(function (c) { claimed[c.face] = (claimed[c.face] || 0) + 1; });
+        var capacity = Object.keys(counts).filter(function (f) {
+          return (claimed[f] || 0) < counts[f];
+        });
+        var pool = capacity.length ? capacity : Object.keys(counts);
+        pool.sort(function (a, b) { return counts[b] - counts[a]; });
+        return pool[0];
+      }
       function botSpeech(state, seat) {
+        var level = botLevel(state);
         var parts = [];
         var designated = state.designatedType || "";
         var reveal = state.reveals.filter(function (r) { return r.round === state.round; })[0];
         var tableFaces = (reveal ? reveal.cards : [])
           .filter(function (c) { return c.type === designated; })
           .map(function (c) { return c.face; });
+        var clue = CLUE_TYPES.filter(function (c) { return c.type === designated; })[0];
+        var allFaces = clue ? clue.faces : [];
         var mine = state.roundPlayed[seat.id];
-        if (mine && designated) {
+        if (mine && designated && !(level === "easy" && Math.random() < 0.2)) {
           var claimFace = mine.face;
-          if (seat.role === "killer") {
-            claimFace = pick(tableFaces) || mine.face;
-          } else if (seat.role === "accomplice" && Math.random() < 0.45) {
-            claimFace = pick(tableFaces.filter(function (f) { return f !== mine.face; })) || mine.face;
+          if (level === "easy") {
+            if (seat.role !== "innocent" || Math.random() < 0.35) {
+              claimFace = pick(allFaces) || mine.face;
+            }
+          } else if (level === "medium") {
+            if (seat.role === "killer") {
+              claimFace = pick(tableFaces) || mine.face;
+            } else if (seat.role === "accomplice" && Math.random() < 0.45) {
+              claimFace = pick(tableFaces.filter(function (f) { return f !== mine.face; })) || mine.face;
+            }
+          } else if (seat.role === "killer") {
+            claimFace = plausibleClaimFace(state, seat, designated, tableFaces) || mine.face;
+          } else if (seat.role === "accomplice") {
+            var lieFace = plausibleClaimFace(state, seat, designated,
+              tableFaces.filter(function (f) { return f !== mine.face; }));
+            // 專家幫兇：沒有可信的謊可說時就說實話混進良人，不硬掰被拆穿。
+            if (lieFace && (level === "hard" || Math.random() < 0.75)) claimFace = lieFace;
           }
           var template = pick(CLAIM_TEMPLATES);
           if (template) parts.push(template(designated, claimFace));
         }
         var peek = seat.peeks.filter(function (p) { return p.round === state.round; }).pop();
-        if (peek && Math.random() < 0.75) {
+        var sharePeek = level === "easy" ? 0.35
+          : level === "medium" ? 0.75
+          : seat.role === "innocent" ? 0.9 : 0.7;
+        if (peek && Math.random() < sharePeek) {
           var face = peek.face, targetName = peek.targetName;
-          if (seat.role !== "innocent" && Math.random() < 0.5) {
-            var clue = CLUE_TYPES.filter(function (c) { return c.type === peek.type; })[0];
-            var faces = clue ? clue.faces : [];
-            face = pick(faces.filter(function (f) { return f !== peek.face; })) || peek.face;
-            if (Math.random() < 0.4) {
-              var other = pick(state.seats.filter(function (s) { return s.id !== seat.id; }));
-              if (other) targetName = other.name;
+          var garble = level === "easy" ? 0.4
+            : level === "medium" ? (seat.role !== "innocent" ? 0.5 : 0)
+            : (seat.role !== "innocent" ? (level === "expert" ? 0.45 : 0.4) : 0);
+          if (Math.random() < garble) {
+            var peekClue = CLUE_TYPES.filter(function (c) { return c.type === peek.type; })[0];
+            var faces = peekClue ? peekClue.faces : [];
+            if (level === "hard" || level === "expert") {
+              var sorted = faces.filter(function (f) { return f !== peek.face; })
+                .sort(function (a, b) { return faceCopies(peek.type, b) - faceCopies(peek.type, a); });
+              face = sorted[0] || peek.face;
+            } else {
+              face = pick(faces.filter(function (f) { return f !== peek.face; })) || peek.face;
+              if (level === "medium" && Math.random() < 0.4) {
+                var other = pick(state.seats.filter(function (s) { return s.id !== seat.id; }));
+                if (other) targetName = other.name;
+              }
             }
           }
           var pt = pick(PEEK_TEMPLATES);
           if (pt) parts.push(pt(targetName, peek.type, face));
         }
-        if (Math.random() < 0.65) {
-          var scores = suspicionScores(state, seat);
-          var target = seat.role === "innocent"
-            ? mostSuspected(state, seat)
-            : mostSuspected(state, seat, seat.role === "accomplice");
+        var suspectChance = level === "easy" ? 0.4 : level === "medium" ? 0.65 : 0.9;
+        if (Math.random() < suspectChance) {
+          var target;
+          if (level === "easy") {
+            target = pick(state.seats.filter(function (s) { return s.id !== seat.id; }));
+          } else if (level === "medium") {
+            target = seat.role === "innocent"
+              ? mostSuspected(state, seat)
+              : mostSuspected(state, seat, seat.role === "accomplice");
+          } else if (seat.role === "innocent") {
+            target = mostSuspected(state, seat, false, level);
+          } else {
+            target = framingTarget(state, seat, level);
+          }
           if (target) {
+            var scores = suspicionScores(state, seat, level);
             var score = scores[target.id] || 0;
-            if (seat.role === "innocent" && score >= 90) {
-              parts.push("我幾乎確定，" + target.name + "就是真兇。");
+            if (seat.role === "innocent" && score >= 90 && level !== "easy") {
+              var reason = "";
+              if (level === "hard" || level === "expert") {
+                var cs = claimScores(state, seat);
+                reason = (cs[target.id] || 0) >= 45
+                  ? "他的宣稱和桌面張數對不上。"
+                  : "我偷看的結果和桌面公開牌對不上。";
+              }
+              parts.push("我幾乎確定，" + target.name + "就是真兇。" + reason);
             } else {
               var st = pick(SUSPECT_TEMPLATES);
               if (st) parts.push(st(target.name));
+              if (level === "expert" && seat.role !== "innocent") {
+                var targetClaims = claimScores(state, seat);
+                if ((targetClaims[target.id] || 0) >= 45) {
+                  parts.push("他的宣稱和桌面張數本來就對不上。");
+                }
+              }
             }
           }
         }
         return parts.join("") || "我先聽聽大家怎麼說。";
       }
       function botAccuse(state, seat) {
+        var level = botLevel(state);
+        var others = state.seats.filter(function (s) { return s.id !== seat.id; });
+        if (level === "easy" && Math.random() < 0.65) {
+          var randomTarget = pick(others);
+          return randomTarget ? randomTarget.id : undefined;
+        }
+        if (level === "hard" || level === "expert") {
+          if (seat.role === "innocent") {
+            var ranked = rankedSuspects(state, seat, false, level);
+            if (!ranked.length) return undefined;
+            if (level === "expert" && ranked.length > 1 && ranked[0].score === ranked[1].score) {
+              var cs = claimScores(state, seat);
+              var tied = ranked.filter(function (r) { return r.score === ranked[0].score; });
+              tied.sort(function (a, b) { return (cs[b.seat.id] || 0) - (cs[a.seat.id] || 0); });
+              return tied[0].seat.id;
+            }
+            return ranked[0].seat.id;
+          }
+          var framed = framingTarget(state, seat, level);
+          return framed ? framed.id : undefined;
+        }
         if (seat.role === "killer") {
           var t1 = mostSuspected(state, seat);
           return t1 ? t1.id : undefined;
         }
         if (seat.role === "accomplice") {
-          var t2 = mostSuspected(state, seat, true) ||
-            pick(state.seats.filter(function (s) { return s.id !== seat.id; }));
+          var t2 = mostSuspected(state, seat, true) || pick(others);
           return t2 ? t2.id : undefined;
         }
         var t3 = mostSuspected(state, seat);
@@ -673,7 +981,7 @@
               if (now < state.nextBotAt) { if (!forceBot) return; forceBot = false; }
               var unused = CLUE_TYPES.map(function (c) { return c.type; })
                 .filter(function (t) { return state.usedTypes.indexOf(t) < 0; });
-              var type = pick(unused);
+              var type = botDesignateType(state, first, unused);
               if (!type) return;
               doDesignate(state, type);
               continue;
@@ -696,6 +1004,21 @@
             var current = seatById(state, currentId);
             if (current && isBotSeat(current)) {
               if (now < state.nextBotAt) { if (!forceBot) return; forceBot = false; }
+              var level = botLevel(state);
+              if ((level === "hard" || level === "expert") && current.role !== "innocent" &&
+                  state.discussQueue.length > 1 &&
+                  state.deferredUsed.indexOf(current.id) < 0 &&
+                  Math.random() < (level === "expert" ? 0.45 : 0.25)) {
+                state.discussQueue.shift();
+                state.discussQueue.push(current.id);
+                state.deferredUsed.push(current.id);
+                state.messages.push({
+                  id: uid(), round: state.round, seatId: current.id, name: current.name,
+                  text: "選擇觀望，延至最後發言。", kind: "defer",
+                });
+                state.nextBotAt = Math.max(state.nextBotAt, now) + 700 + Math.random() * 500;
+                continue;
+              }
               state.messages.push({
                 id: uid(), round: state.round, seatId: current.id, name: current.name,
                 text: botSpeech(state, current), kind: "speech",
@@ -745,6 +1068,8 @@
           round: state.round,
           gameNo: state.gameNo,
           targetCount: state.targetCount,
+          botDifficulty: botLevel(state),
+          botDifficultyLabel: botDifficultyLabel(state.botDifficulty),
           hostSeatId: state.hostSeatId,
           firstSeatId: state.phase === "lobby" ? null : (first ? first.id : null),
           designatedType: state.designatedType,
@@ -757,6 +1082,7 @@
             var acc = state.accusations.filter(function (a) { return a.seatId === s.id; })[0];
             return {
               id: s.id, name: s.name, isBot: s.isBot, botControlled: s.botControlled,
+              ready: Boolean(s.ready),
               online: s.online !== false,
               connState: s.isBot ? "bot" : (s.connState || (s.online === false ? "offline" : "online")),
               isHost: s.id === state.hostSeatId,
@@ -834,6 +1160,16 @@
       function applyAction(state, seat, action, args) {
         args = args || {};
         switch (action) {
+          case "setBotDifficulty": {
+            requireHost(state, seat); requireLobby(state);
+            var nextDifficulty = normalizeBotDifficulty(args.difficulty);
+            if (nextDifficulty !== state.botDifficulty) {
+              state.botDifficulty = nextDifficulty;
+              // 改難度後重置全員準備狀態（本作大廳由房主直接開局，旗標一併清除）。
+              state.seats.forEach(function (s) { s.ready = false; });
+            }
+            return;
+          }
           case "addBot":
             requireHost(state, seat); requireLobby(state);
             if (state.seats.length >= 11) throw new Error("房間已滿（最多 11 人）");
@@ -993,6 +1329,7 @@
       var ui = {
         name: "",
         count: 7,
+        botDifficulty: "medium",
         joinCode: "",
         busy: "",
         homeError: "",
@@ -1023,6 +1360,16 @@
         return String(s == null ? "" : s)
           .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
           .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+      }
+      function difficultyButtonsHtml(current, actName) {
+        var key = normalizeBotDifficulty(current);
+        return '<div class="count-row" role="group" aria-label="機器人難度" style="margin-top:8px">' +
+          BOT_DIFFICULTIES.map(function (d) {
+            return '<button type="button" class="count-btn" aria-label="機器人難度 ' + d.label +
+              '" aria-pressed="' + (key === d.key) + '" data-act="' + actName + '" data-arg="' + d.key +
+              '" style="flex:1;min-width:4.5rem">' + d.label + "</button>";
+          }).join("") + "</div>" +
+          '<p class="xs dim" style="margin:6px 0 0;line-height:1.6">' + esc(botDifficultyDesc(key)) + "</p>";
       }
       function seatName(view, id) {
         var s = view.seats.filter(function (x) { return x.id === id; })[0];
@@ -1146,7 +1493,7 @@
         return name;
       }
       function enterHostRoom(code, targetCount, solo) {
-        var state = newRoomState(code, targetCount);
+        var state = newRoomState(code, targetCount, ui.botDifficulty);
         var host = makeHumanSeat(ui.name.trim().slice(0, 12));
         state.seats.push(host);
         state.hostSeatId = host.id;
@@ -1602,7 +1949,7 @@
           (offline.length
             ? '<span style="color:var(--rouge);font-weight:700">離線 ' + offline.length + "：" + esc(names(offline)) + "</span>"
             : "<span>無人離線</span>") +
-          (bots ? "<span>機器人 " + bots + "</span>" : "") +
+          (bots ? "<span>機器人 " + bots + "・難度 " + esc(view.botDifficultyLabel || "中等") + "</span>" : "") +
           (takeover ? "<span>託管中 " + takeover + "</span>" : "") +
         "</div>";
       }
@@ -1639,6 +1986,8 @@
           "</ol></div>" +
           "<div><h3 class=\"font-display\" style=\"margin:0 0 6px;letter-spacing:0.2em;color:var(--gold)\">指認與勝負</h3>" +
           "<p style=\"margin:0\">三輪結束後，全體同時指認真兇，不用依序等待；選好對象按確認後就不能更改，也不可棄權。全員確認後才一次公開所有指認。良人陣營必須全數指對才獲勝，否則壞人勝；8～9 人局容許 1 名良人指錯，10～11 人局容許 2 名。</p></div>" +
+          "<div><h3 class=\"font-display\" style=\"margin:0 0 6px;letter-spacing:0.2em;color:var(--gold)\">機器人難度</h3>" +
+          "<p style=\"margin:0\">同一局所有機器人（含託管座位）共用一個難度，預設中等。簡單多半隨機、常忽略線索；中等會用偷看結果推理；困難善用公開發言、記牌計數與宣稱矛盾；專家完整推理公開資訊與自己的身分目標，壞人會挑可信的謊言帶風向。機器人只用自己合法可見的資訊，不會偷看他人手牌或身分。快速單人測試前可先選，房間大廳裡房主也能改。</p></div>" +
           "</div>";
       }
 
@@ -1667,6 +2016,8 @@
                 '<p class="small dim" style="margin:8px 0 0">' + ui.count + " 人局：真兇 " + comp.killer +
                   "・幫兇 " + comp.accomplice + "・良人 " + comp.innocent +
                   (comp.tolerance > 0 ? "，良人可容錯 " + comp.tolerance + " 人" : "") + "</p>" +
+                '<p class="font-display" style="margin:1.25rem 0 0;font-weight:700;letter-spacing:0.2em">機器人難度</p>' +
+                difficultyButtonsHtml(ui.botDifficulty, "setHomeDifficulty") +
                 '<div style="margin-top:1.25rem;display:flex;flex-direction:column;gap:10px">' +
                   '<button type="button" class="btn-primary font-display" style="flex:1;padding:0.8rem 1.25rem" data-act="quickSolo" ' +
                     (ui.busy ? "disabled" : "") + ">快速單人測試</button>" +
@@ -1791,7 +2142,10 @@
         }).join("");
         var hostControls = isHost
           ? '<section class="panel" style="margin-top:1.5rem">' +
-              '<p class="font-display" id="fill-label" style="margin:0;font-weight:700;letter-spacing:0.2em">機器人補位</p>' +
+              '<p class="font-display" style="margin:0;font-weight:700;letter-spacing:0.2em">機器人難度</p>' +
+              difficultyButtonsHtml(view.botDifficulty, "setLobbyDifficulty") +
+              '<p class="xs dim" style="margin:6px 0 0;line-height:1.6">全房機器人共用此難度，房主可在開局前更改。</p>' +
+              '<p class="font-display" id="fill-label" style="margin:1.25rem 0 0;font-weight:700;letter-spacing:0.2em">機器人補位</p>' +
               '<div class="count-row" role="group" aria-labelledby="fill-label" style="margin-top:8px">' + fillBtns + "</div>" +
               '<div style="margin-top:1rem;display:flex;flex-wrap:wrap;gap:10px">' +
                 '<button type="button" class="btn-ghost" data-act="fillBots" ' + (n >= ui.fillTarget ? "disabled" : "") + ">補滿至 " + ui.fillTarget + " 人</button>" +
@@ -1801,7 +2155,8 @@
                 ' style="margin-top:1.25rem;width:100%;padding:0.9rem;font-size:1.125rem;letter-spacing:0.3em">開 始 對 局</button>' +
               (n < 5 ? '<p class="small dim center" style="margin:8px 0 0">至少需要 5 人才能開局，可用機器人補位</p>' : "") +
             "</section>"
-          : '<p class="dim center" style="margin-top:1.5rem">等待房主開始對局…</p>';
+          : '<p class="dim center" style="margin-top:1.5rem">機器人難度：<b>' +
+              esc(view.botDifficultyLabel || "中等") + "</b>（全房共用，房主可改）<br>等待房主開始對局…</p>";
         return '<main class="wrap" style="max-width:48rem;padding-top:1.5rem;padding-bottom:4rem">' +
           '<div class="sunburst panel center" style="padding:1.5rem">' +
             '<p class="small dim" style="margin:0;letter-spacing:0.4em">房 間 碼</p>' +
@@ -2335,6 +2690,8 @@
               : "") +
             (view.phase !== "finished" && view.phase !== "accuse"
               ? '<span class="small dim">墨花硬幣：' + esc(firstName) + "</span>" : "") +
+            '<span class="badge" style="border:1px solid var(--gold);color:var(--gold)">機器人難度：' +
+              esc(view.botDifficultyLabel || "中等") + "</span>" +
             '<span style="margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
               '<span class="xs dim" style="letter-spacing:0.25em">房間 ' + esc(view.code) + "</span>" +
               '<button type="button" data-act="scrollTracker" class="small" style="border:1px solid var(--border);border-radius:0.5rem;padding:6px 12px">牌面張數</button>' +
@@ -2448,6 +2805,11 @@
         var view = client.view;
         switch (action) {
           case "setCount": ui.count = Number(arg); render(); break;
+          case "setHomeDifficulty": ui.botDifficulty = normalizeBotDifficulty(arg); render(); break;
+          case "setLobbyDifficulty":
+            ui.botDifficulty = normalizeBotDifficulty(arg);
+            act("setBotDifficulty", { difficulty: ui.botDifficulty });
+            break;
           case "quickSolo": quickSolo(); break;
           case "createRoom": createRoom(0); break;
           case "joinRoom": joinRoom(ui.joinCode, false); break;

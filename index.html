@@ -618,12 +618,12 @@
         return d ? d.desc : "";
       }
       function botLevel(state) { return normalizeBotDifficulty(state && state.botDifficulty); }
-      // 機器人出牌速度：超慢思考3倍、慢思考2倍、中思考1倍（預設）、快思考0.5倍。
+      // 機器人出牌速度：超慢6、慢4、中2（預設）、快1。
       var BOT_SPEEDS = [
-        { key: "xslow", label: "超慢（思考3倍）", factor: 3, desc: "機器人思考時間為中速的 3 倍，最適合邊看邊推理。" },
-        { key: "slow", label: "慢（思考2倍）", factor: 2, desc: "機器人思考時間為中速的 2 倍，慢慢想、慢慢出牌。" },
-        { key: "medium", label: "中（思考1倍）", factor: 1, desc: "原本的機器人節奏（預設）。" },
-        { key: "fast", label: "快（思考0.5倍）", factor: 0.5, desc: "機器人思考時間為中速的 0.5 倍，對局節奏明快。" },
+        { key: "xslow", label: "超慢", factor: 6, desc: "機器人想得最久，最適合邊看邊推理。" },
+        { key: "slow", label: "慢", factor: 4, desc: "機器人慢慢想、慢慢出牌。" },
+        { key: "medium", label: "中", factor: 2, desc: "預設的機器人節奏。" },
+        { key: "fast", label: "快", factor: 1, desc: "機器人想得最快，對局節奏明快。" },
       ];
       function normalizeBotSpeed(key) {
         if (key === "normal" || key === "mid" || key === 1 || key === "1") key = "medium";
@@ -631,7 +631,7 @@
       }
       function botSpeedLabel(key) {
         var d = BOT_SPEEDS.filter(function (x) { return x.key === normalizeBotSpeed(key); })[0];
-        return d ? d.label : "中（思考1倍）";
+        return d ? d.label : "中";
       }
       function botSpeedDesc(key) {
         var d = BOT_SPEEDS.filter(function (x) { return x.key === normalizeBotSpeed(key); })[0];
@@ -641,7 +641,7 @@
         var d = BOT_SPEEDS.filter(function (x) {
           return x.key === normalizeBotSpeed(state && state.botSpeed);
         })[0];
-        return Math.round(base * (d ? d.factor : 1));
+        return Math.round(base * (d ? d.factor : 2));
       }
       var ROLE_LABEL = { killer: "真兇", accomplice: "幫兇", innocent: "良人" };
       var PHASE_LABEL = {
@@ -3086,7 +3086,7 @@
           "<div><h3 class=\"font-display\" style=\"margin:0 0 6px;letter-spacing:0.2em;color:var(--gold)\">指認與勝負</h3>" +
           "<p style=\"margin:0\">三輪結束後，全體同時指認真兇，不用依序等待；選好對象按確認後就不能更改，也不可棄權。全員確認後才一次公開所有指認。良人陣營必須全數指對才獲勝，否則壞人勝；8～9 人局容許 1 名良人指錯，10～11 人局容許 2 名。</p></div>" +
           "<div><h3 class=\"font-display\" style=\"margin:0 0 6px;letter-spacing:0.2em;color:var(--gold)\">機器人難度與速度</h3>" +
-          "<p style=\"margin:0\">同一局所有機器人（含託管座位）共用一個難度，預設中等。簡單多半隨機、常忽略線索；中等會用偷看結果推理；困難善用公開發言、記牌計數與宣稱矛盾；專家完整推理公開資訊與自己的身分目標，壞人會挑可信的謊言帶風向。機器人只用自己合法可見的資訊，不會偷看他人手牌或身分。出牌速度可選超慢（思考3倍）／慢（思考2倍）／中（思考1倍，預設）／快（思考0.5倍）。快速單人測試前可先選，房間大廳裡房主也能改。全真人對局不會顯示機器人難度。</p></div>" +
+          "<p style=\"margin:0\">同一局所有機器人（含託管座位）共用一個難度，預設中等。簡單多半隨機、常忽略線索；中等會用偷看結果推理；困難善用公開發言、記牌計數與宣稱矛盾；專家完整推理公開資訊與自己的身分目標，壞人會挑可信的謊言帶風向。機器人只用自己合法可見的資訊，不會偷看他人手牌或身分。出牌速度可選超慢／慢／中（預設）／快。快速單人測試前可先選，房間大廳裡房主也能改。全真人對局不會顯示機器人難度。</p></div>" +
           "<div><h3 class=\"font-display\" style=\"margin:0 0 6px;letter-spacing:0.2em;color:var(--gold)\">連線與接手</h3>" +
           "<p style=\"margin:0\">切到其他分頁或 App 處理事情不會被踢出、也不會顯示斷線，回到畫面會自動同步最新狀態。房主若斷線或離開，其他玩家不會被迫退出：由最早加入的在線真人自動接手主持，遊戲繼續，房間碼不變。點桌面或手牌的牌面可以看該牌的說明。玩下一局時，上一場的筆記與標記會全部清除。</p></div>" +
           "</div>";

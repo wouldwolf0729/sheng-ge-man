@@ -756,7 +756,7 @@
         state.seats.forEach(function (s) { used[s.name] = true; });
         var name = BOT_NAMES.filter(function (n) { return !used[n]; })[0] || ("賓客" + (state.seats.length + 1));
         return {
-          id: uid(), name: name, token: null, isBot: true, botControlled: false, ready: false,
+          id: uid(), name: name, token: null, isBot: true, botControlled: false, ready: true,
           online: true, connState: "bot", lastSeenAt: null, role: null, hand: [], peeks: [], playedHistory: [],
         };
       }
@@ -834,7 +834,7 @@
         state.investigateQueue = [];
         state.seats.forEach(function (seat) {
           seat.role = null; seat.hand = []; seat.peeks = [];
-          seat.playedHistory = []; seat.botControlled = false; seat.ready = false;
+          seat.playedHistory = []; seat.botControlled = false; seat.ready = seat.isBot;
         });
       }
       function doInvestigate(state, seat, targetId) {
@@ -1534,6 +1534,7 @@
           }),
           me: {
             seatId: me.id, name: me.name, isHost: me.id === state.hostSeatId,
+            ready: Boolean(me.ready),
             botControlled: me.botControlled, role: me.role,
             hand: me.hand.map(function (c) { return { id: c.id, type: c.type, face: c.face }; }),
             peeks: me.peeks.map(function (p) {
@@ -1605,6 +1606,10 @@
       function requireLobby(state) {
         if (state.phase !== "lobby") throw new Error("對局已經開始了");
       }
+      // 設定或座位組成改變時，真人要重新準備；機器人永遠視為已準備。
+      function resetReady(state) {
+        state.seats.forEach(function (s) { s.ready = s.isBot; });
+      }
       function requireControl(seat) {
         if (seat.botControlled) throw new Error("你的座位目前由機器人託管，先取消託管再行動");
       }
@@ -1616,8 +1621,8 @@
             var nextDifficulty = normalizeBotDifficulty(args.difficulty);
             if (nextDifficulty !== state.botDifficulty) {
               state.botDifficulty = nextDifficulty;
-              // 改難度後重置全員準備狀態（本作大廳由房主直接開局，旗標一併清除）。
-              state.seats.forEach(function (s) { s.ready = false; });
+              // 改難度後重置真人準備狀態，全員重新準備才能開始。
+              resetReady(state);
             }
             return;
           }
@@ -1626,7 +1631,7 @@
             var nextSpeed = normalizeBotSpeed(args.speed);
             if (nextSpeed !== state.botSpeed) {
               state.botSpeed = nextSpeed;
-              state.seats.forEach(function (s) { s.ready = false; });
+              resetReady(state);
             }
             return;
           }
@@ -1634,12 +1639,15 @@
             requireHost(state, seat); requireLobby(state);
             if (state.seats.length >= 11) throw new Error("房間已滿（最多 11 人）");
             state.seats.push(makeBotSeat(state));
+            resetReady(state);
             return;
           case "fillBots": {
             requireHost(state, seat); requireLobby(state);
             var target = Math.max(5, Math.min(11, Number(args.target) || 7));
             state.targetCount = target;
+            var beforeFill = state.seats.length;
             while (state.seats.length < target) state.seats.push(makeBotSeat(state));
+            if (state.seats.length !== beforeFill) resetReady(state);
             return;
           }
           case "removeSeat": {
@@ -1647,12 +1655,25 @@
             if (args.seatId === seat.id) throw new Error("不能移除自己");
             var removed = seatById(state, args.seatId);
             state.seats = state.seats.filter(function (s) { return s.id !== args.seatId; });
+            if (removed) resetReady(state);
             return { removedSeatId: removed ? removed.id : null };
           }
-          case "start":
+          case "toggleReady":
+            requireLobby(state);
+            if (seat.isBot) throw new Error("機器人不需要準備");
+            seat.ready = !seat.ready;
+            return;
+          case "start": {
             requireHost(state, seat); requireLobby(state);
+            var notReady = state.seats.filter(function (s) { return !s.isBot && !s.ready; });
+            if (notReady.length) {
+              throw new Error("還有真人未準備（" +
+                notReady.map(function (s) { return s.name; }).join("、") +
+                "），全員準備後才能開始");
+            }
             startGame(state);
             return;
+          }
           case "investigate":
             requireControl(seat);
             if (state.phase !== "investigate") throw new Error("現在不是調查階段");
@@ -1824,6 +1845,8 @@
         joinCode: "",
         busy: "",
         homeError: "",
+        joinError: "",
+        busyAtJoin: false,
         fillTarget: 7,
         selectedCard: null,
         accuseTarget: null,
@@ -1914,10 +1937,13 @@
       }
       // 右上角小按鈕列：主題切換（淺色白底黑字／深色黑底白字）＋中止/離開，同一列不互蓋。
       function themeToggleHtml() {
+        // 按鈕文字寫「按下後會切換到的主題」，並以目前實際畫面主題為準同步，
+        // 首次造訪也一樣：淺色畫面顯示「切換深色」，點一次就變深色。
         var dark = document.documentElement.getAttribute("data-theme") === "dark";
         return '<button type="button" data-act="toggleTheme" aria-pressed="' + dark +
-          '" aria-label="切換淺色／深色主題" title="切換淺色／深色主題（與總站同步）">' +
-          (dark ? "☀ 淺色主題" : "☾ 深色主題") + "</button>";
+          '" aria-label="目前是' + (dark ? "深色" : "淺色") + '主題，按下切換成' +
+          (dark ? "淺色" : "深色") + '主題" title="切換淺色／深色主題（與總站同步）">' +
+          (dark ? "☀ 切換淺色" : "☾ 切換深色") + "</button>";
       }
       function cornerBarHtml(view) {
         return '<div class="exit-corner">' + themeToggleHtml() +
@@ -2245,6 +2271,17 @@
       setInterval(presenceTick, 3000);
 
       // ---------------------------------------------------------- room lifecycle
+      // 加入失敗的提示放在加入區旁邊並捲過去，手機上不用往上找。
+      function setJoinError(message) {
+        ui.busy = "";
+        ui.busyAtJoin = false;
+        ui.joinError = message;
+        render();
+        var el = document.getElementById("join-error");
+        if (el && el.scrollIntoView) {
+          try { el.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
+        }
+      }
       function cleanName() {
         var name = ui.name.trim().slice(0, 12);
         if (!name) { ui.homeError = "請先輸入你的名字"; render(); return null; }
@@ -2711,7 +2748,11 @@
       }
 
       function joinRoom(code, isReconnect, keyReady) {
-        if (!isReconnect && !cleanName()) return;
+        if (!isReconnect) {
+          if (!ui.name.trim()) { setJoinError("請先在上方輸入你的名字，再加入房間。"); return; }
+          ui.joinError = "";
+          if (!cleanName()) return;
+        }
         if (!keyReady && !client.keyPair && window.crypto && crypto.subtle) {
           crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveKey"])
             .then(function (pair) {
@@ -2724,15 +2765,16 @@
           return;
         }
         code = String(code || "").trim().toUpperCase();
-        if (code.length < 4) { ui.homeError = "請輸入房間碼"; render(); return; }
+        if (code.length < 4) { if (!isReconnect) setJoinError("請輸入房間碼"); return; }
         if (typeof Peer === "undefined") {
-          ui.homeError = "連線元件載入失敗，請檢查網路後重新整理。";
-          render();
+          if (!isReconnect) setJoinError("連線元件載入失敗，請檢查網路後重新整理。");
           return;
         }
         if (!isReconnect) {
           ui.busy = "正在連線到房間 " + code + "…";
+          ui.busyAtJoin = true;
           ui.homeError = "";
+          ui.joinError = "";
           render();
         }
         var gen = ++client.joinGen;
@@ -2747,9 +2789,7 @@
           settled = true;
           try { peer.destroy(); } catch (e) {}
           if (isReconnect) { handleHostDisconnect(false); return; }
-          ui.busy = "";
-          ui.homeError = "找不到這個房間。請確認房間碼正確、房主已建立房間，再試一次。";
-          render();
+          setJoinError("找不到這個房間。請確認房間碼正確、房主已建立房間，再試一次。");
         }, isReconnect ? 9000 : 15000);
         peer.on("open", function () {
           if (gen !== client.joinGen) return;
@@ -2784,6 +2824,8 @@
               client.connStale = false;
               clearMigrationTimers();
               ui.busy = "";
+              ui.busyAtJoin = false;
+              ui.joinError = "";
               if (!isReconnect) {
                 clearPrivateNotes();
                 ui.confirmLeave = false;
@@ -2826,10 +2868,8 @@
                 settled = true;
                 clearTimeout(timer);
                 if (isReconnect) { handleHostDisconnect(false); return; }
-                ui.busy = "";
-                ui.homeError = data.message || "加入失敗";
                 try { peer.destroy(); } catch (e) {}
-                render();
+                setJoinError(data.message || "加入失敗");
               } else {
                 setNotice(data.message || "發生錯誤");
               }
@@ -2850,9 +2890,7 @@
               settled = true;
               clearTimeout(timer);
               if (isReconnect) { handleHostDisconnect(false); return; }
-              ui.busy = "";
-              ui.homeError = "找不到這個房間。請確認房間碼正確、房主已建立房間，再試一次。";
-              render();
+              setJoinError("找不到這個房間。請確認房間碼正確、房主已建立房間，再試一次。");
               return;
             }
             if (client.mode === "guest") handleHostDisconnect(false);
@@ -2866,13 +2904,18 @@
             clearTimeout(timer);
             try { peer.destroy(); } catch (e) {}
             if (isReconnect) { handleHostDisconnect(false); return; }
-            ui.busy = "";
-            ui.homeError = "找不到這個房間。請確認房間碼正確、房主已建立房間，再試一次。";
-            render();
+            setJoinError("找不到這個房間。請確認房間碼正確、房主已建立房間，再試一次。");
           }
         });
       }
       function exitToHome(message) {
+        // 離開回首頁時保留剛才房間的機器人難度／速度，首頁選項不重置。
+        if (client.view) {
+          ui.botDifficulty = normalizeBotDifficulty(client.view.botDifficulty);
+          ui.botSpeed = normalizeBotSpeed(client.view.botSpeed);
+        }
+        ui.joinError = "";
+        ui.busyAtJoin = false;
         clearMigrationTimers();
         Object.keys(client.offlineTimers).forEach(function (seatId) {
           clearTimeout(client.offlineTimers[seatId]);
@@ -3127,7 +3170,7 @@
                 "</div>" +
                 '<p class="xs dim" style="margin:8px 0 0;line-height:1.6">快速單人測試會用機器人補滿 ' + ui.count +
                   " 人並立即開局。建立公開房間後，把這個頁面的連結和房間碼傳給朋友，朋友不用任何帳號、打開連結輸入房間碼就能加入；不足的人數也能用機器人補位。房主若斷線或離開，會由下一位真人自動接手主持，遊戲繼續。</p>" +
-                (ui.busy ? '<p class="small center" style="margin:12px 0 0;color:var(--gold)">' + esc(ui.busy) + "</p>" : "") +
+                (ui.busy && !ui.busyAtJoin ? '<p class="small center" style="margin:12px 0 0;color:var(--gold)">' + esc(ui.busy) + "</p>" : "") +
                 '<div style="margin:1.25rem 0;display:flex;align-items:center;gap:12px"><span class="gold-rule" style="flex:1"></span>' +
                   '<span class="xs dim" style="letter-spacing:0.3em">或加入朋友的房間</span><span class="gold-rule" style="flex:1"></span></div>' +
                 '<div style="display:flex;gap:10px">' +
@@ -3135,6 +3178,8 @@
                     'style="min-width:0;flex:1;text-align:center;font-size:1.125rem;font-weight:700;letter-spacing:0.4em;text-transform:uppercase" value="' + esc(ui.joinCode) + '" autocomplete="off" />' +
                   '<button type="button" class="btn-primary font-display" data-act="joinRoom" ' + (ui.busy ? "disabled" : "") + ">加入</button>" +
                 "</div>" +
+                (ui.busy && ui.busyAtJoin ? '<p class="small center" style="margin:10px 0 0;color:var(--gold)">' + esc(ui.busy) + "</p>" : "") +
+                (ui.joinError ? '<p id="join-error" role="alert" class="small" style="margin:10px 0 0;padding:10px 12px;border:1px solid var(--rouge);border-radius:0.5rem;color:var(--rouge);line-height:1.6">' + esc(ui.joinError) + "</p>" : "") +
               "</div>" +
             "</div>" +
           "</div>" +
@@ -3267,6 +3312,11 @@
               (seat.id === view.me.seatId ? '<span class="xs" style="margin-left:8px;font-weight:400;color:var(--gold)">（你）</span>' : "") +
             "</span>" +
             (seat.isHost ? '<span class="xs" style="color:var(--gold)">房主</span>' : "") +
+            (seat.isBot
+              ? '<span class="xs dim">機器人</span>'
+              : seat.ready
+                ? '<span class="xs" style="color:var(--jade);font-weight:700">✓ 已準備</span>'
+                : '<span class="xs" style="color:var(--rouge);font-weight:700">未準備</span>') +
             connPill(seat) +
             (isHost && seat.id !== view.me.seatId
               ? '<button type="button" aria-label="移除 ' + esc(seat.name) + '" data-act="removeSeat" data-arg="' + seat.id +
@@ -3282,6 +3332,17 @@
           return '<button type="button" class="count-btn" aria-label="目標人數 ' + t + ' 人" aria-pressed="' +
             (ui.fillTarget === t) + '" data-act="setFillTarget" data-arg="' + t + '">' + t + "人</button>";
         }).join("");
+        var humans = view.seats.filter(function (seat) { return !seat.isBot; });
+        var readyHumans = humans.filter(function (seat) { return seat.ready; }).length;
+        var allReady = humans.length > 0 && readyHumans === humans.length;
+        var myReady = Boolean(view.me.ready);
+        var readyBtn = '<button type="button" data-act="toggleReady" aria-pressed="' + myReady +
+          '" class="' + (myReady ? "btn-ghost" : "btn-primary") + ' font-display" ' +
+          'style="width:100%;padding:0.85rem;font-size:1.05rem;letter-spacing:0.25em">' +
+          (myReady ? "取消準備" : "準 備 好 了") + "</button>" +
+          '<p class="small dim center" style="margin:8px 0 0;line-height:1.6">真人已準備 ' +
+          readyHumans + "／" + humans.length +
+          " 人；房主也要按準備，全員準備後才能開始對局。</p>";
         var hostControls = isHost
           ? '<section class="panel" style="margin-top:1.5rem">' +
               '<p class="font-display" style="margin:0;font-weight:700;letter-spacing:0.2em">機器人難度</p>' +
@@ -3295,16 +3356,27 @@
                 '<button type="button" class="btn-ghost" data-act="fillBots" ' + (n >= ui.fillTarget ? "disabled" : "") + ">補滿至 " + ui.fillTarget + " 人</button>" +
                 '<button type="button" class="btn-ghost" data-act="addBot" ' + (n >= 11 ? "disabled" : "") + ">＋ 加一位機器人</button>" +
               "</div>" +
-              '<button type="button" class="btn-primary font-display" data-act="startGame" ' + (n < 5 ? "disabled" : "") +
-                ' style="margin-top:1.25rem;width:100%;padding:0.9rem;font-size:1.125rem;letter-spacing:0.3em">開 始 對 局</button>' +
-              (n < 5 ? '<p class="small dim center" style="margin:8px 0 0">至少需要 5 人才能開局，可用機器人補位</p>' : "") +
+              '<div style="margin-top:1.25rem">' + readyBtn + "</div>" +
+              '<button type="button" class="btn-primary font-display" data-act="startGame" ' +
+                (n < 5 || !allReady ? "disabled" : "") +
+                ' style="margin-top:0.9rem;width:100%;padding:0.9rem;font-size:1.125rem;letter-spacing:0.3em">開 始 對 局</button>' +
+              (n < 5
+                ? '<p class="small dim center" style="margin:8px 0 0">至少需要 5 人才能開局，可用機器人補位</p>'
+                : !allReady
+                  ? '<p class="small dim center" style="margin:8px 0 0">還有 ' + (humans.length - readyHumans) +
+                    " 位真人未準備，全員準備後才能開始</p>"
+                  : '<p class="small center" style="margin:8px 0 0;color:var(--jade);font-weight:700">全員已準備，可以開始對局</p>') +
             "</section>"
-          : '<p class="dim center" style="margin-top:1.5rem">' +
+          : '<section class="panel" style="margin-top:1.5rem">' +
               (hasBotSeats(view)
-                ? "機器人難度：<b>" + esc(view.botDifficultyLabel || "中等") + "</b>・速度：<b>" +
-                  esc(view.botSpeedLabel || "中") + "</b>（全房共用，房主可改）<br>"
+                ? '<p class="dim center" style="margin:0 0 1rem">機器人難度：<b>' +
+                  esc(view.botDifficultyLabel || "中等") + "</b>・速度：<b>" +
+                  esc(view.botSpeedLabel || "中") + "</b>（全房共用，房主可改）</p>"
                 : "") +
-              "等待房主開始對局…</p>";
+              readyBtn +
+              '<p class="dim center" style="margin:10px 0 0">' +
+              (allReady && n >= 5 ? "全員已準備，等待房主開始對局…" : "等待全員準備…") +
+              "</p></section>";
         return '<main class="wrap" style="max-width:48rem;padding-top:0.9rem;padding-bottom:4rem">' +
           '<div class="sunburst panel center" style="padding:1.5rem">' +
             '<p class="small dim" style="margin:0;letter-spacing:0.4em">' +
@@ -3633,7 +3705,7 @@
               ? '<span class="badge" style="background:' + typeColor(designated) + ';color:#fff8e7;font-size:0.9rem;padding:4px 14px">本輪指定「' + esc(designated) + "」</span>"
               : "") +
             (view.phase === "play" && !me.myPlayedCardId && !me.botControlled
-              ? '<span class="small" style="color:var(--tbl-accent);font-weight:700">點選亮起的大牌，再到右側確認出牌</span>' : "") +
+              ? '<span class="small" style="color:var(--tbl-accent);font-weight:700">點選亮起的大牌，再按確認出牌按鈕</span>' : "") +
           "</div>" +
           (ui.identityShown && me.role
             ? '<p class="small" style="margin:8px 0 0;line-height:1.6;color:var(--tbl-dim)">' + esc(ROLE_OBJECTIVE[me.role]) + "</p>"
@@ -3645,7 +3717,7 @@
             return sel
               ? '<p class="small" style="margin:10px 0 0;line-height:1.7;color:var(--tbl-ink)" role="status">' +
                 esc(cardInfoText(sel.type, sel.face)) + "</p>"
-              : '<p class="xs" style="margin:10px 0 0;color:var(--tbl-dim)">點牌面可看說明；出牌時點亮起的牌選取，再按右側確認。</p>';
+              : '<p class="xs" style="margin:10px 0 0;color:var(--tbl-dim)">點牌面可看說明；出牌時點亮起的牌選取，再按確認出牌按鈕。</p>';
           })() +
         "</section>";
 
@@ -3857,7 +3929,7 @@
 
         // ---- header（頂部深色狀態列）+ 中央訊息膠囊；中止/離開在右上角最小按鈕
         var phaseDesc = "";
-        if (me.botControlled) phaseDesc = "你的座位由機器人託管中，可在右側取消託管。";
+        if (me.botControlled) phaseDesc = "你的座位由機器人託管中，可在行動區取消託管。";
         else if (view.phase === "investigate") {
           phaseDesc = myTurnInvestigate
             ? "輪到你調查：偷看一位玩家的一張手牌，或選擇不調查。被看的人會知道是你看的、看到哪一張。"
@@ -4085,6 +4157,7 @@
           case "addBot": act("addBot", {}); break;
           case "fillBots": act("fillBots", { target: ui.fillTarget }); break;
           case "removeSeat": act("removeSeat", { seatId: arg }); break;
+          case "toggleReady": act("toggleReady", {}); break;
           case "startGame": act("start", {}); break;
           case "investigate": act("investigate", { targetId: arg || null }); break;
           case "designate": act("designate", { type: arg }); break;
@@ -4192,6 +4265,11 @@
         if (id === "player-name") ui.name = event.target.value;
         else if (id === "join-code") {
           ui.joinCode = event.target.value.toUpperCase();
+          if (ui.joinError) {
+            ui.joinError = "";
+            var joinErrEl = document.getElementById("join-error");
+            if (joinErrEl) joinErrEl.remove();
+          }
           if (event.target.value !== ui.joinCode) event.target.value = ui.joinCode;
         } else if (id === "speak-text") {
           var hadText = Boolean(ui.speakText.trim());
@@ -4222,6 +4300,10 @@
         var match = search.match(/[?&]room=([A-Za-z0-9]{4,8})/) ||
           hash.match(/room=([A-Za-z0-9]{4,8})/) || hash.match(/^([A-Za-z0-9]{5})$/);
         if (match) ui.joinCode = match[1].toUpperCase();
+        var themeNow = document.documentElement.getAttribute("data-theme");
+        if (themeNow !== "dark" && themeNow !== "light") {
+          document.documentElement.setAttribute("data-theme", "light");
+        }
         render();
         if (ui.joinCode) setNotice("已帶入房間碼 " + ui.joinCode + "，輸入名字後按「加入」即可");
       })();

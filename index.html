@@ -369,12 +369,14 @@
         min-height: 1.8rem; line-height: 1.45;
       }
       .sgm-capsule .cap-dot { width: 9px; height: 9px; border-radius: 999px; flex-shrink: 0; }
-      .sgm-capsule .cap-status { overflow-wrap: anywhere; }
+      /* 名字與狀態一律橫式排列：整句橫著排、太長才換到下一行，
+         不用 overflow-wrap:anywhere，避免窄欄把中文擠成一字一行的直排。 */
+      .sgm-capsule .cap-status { writing-mode: horizontal-tb; word-break: normal; overflow-wrap: break-word; }
       .sgm-pname { margin: 4px 0 0 6px; line-height: 1.45; font-size: 0.92rem; }
-      .sgm-pname .nm { font-family: "Noto Serif TC", "Songti TC", serif; font-weight: 700; font-size: 1.02rem; color: var(--tbl-ink); overflow-wrap: anywhere; }
+      .sgm-pname .nm { font-family: "Noto Serif TC", "Songti TC", serif; font-weight: 700; font-size: 1.02rem; color: var(--tbl-ink); writing-mode: horizontal-tb; word-break: normal; overflow-wrap: break-word; }
       .sgm-pname .nm.me-name { color: var(--tbl-me-name); }
       .mini-backs { color: var(--tbl-accent); letter-spacing: 1px; font-size: 0.72rem; }
-      .sgm-pname .sub { display: block; font-size: 0.8rem; color: var(--tbl-dim); overflow-wrap: anywhere; }
+      .sgm-pname .sub { display: block; font-size: 0.8rem; color: var(--tbl-dim); writing-mode: horizontal-tb; word-break: normal; overflow-wrap: break-word; }
       .sgm-flag {
         border-radius: 999px; padding: 6px; min-height: 2.25rem; min-width: 2.25rem;
         color: var(--tbl-dim); font-size: 1rem;
@@ -462,7 +464,16 @@
         .sgm-mid { display: flex; flex-direction: column; }
         .sgm-center { order: 1; width: 100%; }
         .sgm-actions { order: 2; width: 100%; }
+        /* 手機直式：玩家列全寬一列一位，名字與狀態橫排，
+           不可被擠成一字一行的直排文字。 */
         .sgm-players { order: 3; width: 100%; }
+        .sgm-players-list { flex-direction: column; }
+        .sgm-player { grid-template-columns: 2.6rem minmax(0, 1fr) auto; width: 100%; }
+        .sgm-avatar { width: 2.6rem; height: 2.6rem; font-size: 1.1rem; }
+        .sgm-capsule { width: fit-content; max-width: 100%; }
+        .sgm-pname .nm, .sgm-pname .sub, .sgm-capsule .cap-status {
+          writing-mode: horizontal-tb; word-break: normal; overflow-wrap: break-word;
+        }
         .sgm-round .r-num { font-size: 1.5rem; }
         .sgm-phasebar .p-name { font-size: 1.1rem; }
         .sgm-bigcard { flex-basis: 28%; min-height: 9rem; }
@@ -524,6 +535,11 @@
         .sgm-phasebar .p-desc { font-size: 0.85rem; flex-basis: 100%; }
         .sgm-bigcard { flex-basis: 30%; min-height: 7.5rem; padding: 0.55rem 0.35rem 0.45rem; }
         .sgm-hand { gap: 0.5rem; }
+        /* 手機直式選人（調查／指認）改一欄全寬，名字橫排不被擠窄；
+           大廳名單右邊標籤太擠時換行，不壓名字。 */
+        .sgm-actions .pick-grid { grid-template-columns: minmax(0, 1fr); }
+        .pick-btn { writing-mode: horizontal-tb; word-break: normal; overflow-wrap: break-word; }
+        .seat-row { flex-wrap: wrap; }
         .anno-head { grid-template-columns: 1fr !important; }
         .anno-claim { grid-template-columns: 1fr !important; }
         .tracker-row { grid-template-columns: 3.4rem auto minmax(0,1fr) !important; }
@@ -3049,7 +3065,7 @@
           return '<li class="seat-row">' +
             '<span class="font-display dim" style="width:1.5rem;text-align:center">' + (i + 1) + "</span>" +
             avatarWithDot(seat) +
-            '<span class="font-display" style="min-width:0;flex:1;font-size:1.125rem;font-weight:700;overflow-wrap:anywhere">' + esc(seat.name) +
+            '<span class="font-display" style="min-width:0;flex:1;font-size:1.125rem;font-weight:700;overflow-wrap:break-word">' + esc(seat.name) +
               (seat.id === view.me.seatId ? '<span class="xs" style="margin-left:8px;font-weight:400;color:var(--gold)">（你）</span>' : "") +
             "</span>" +
             (seat.isHost ? '<span class="xs" style="color:var(--gold)">房主</span>' : "") +
@@ -3243,7 +3259,7 @@
               return '<button type="button" class="pick-btn" aria-label="偷看 ' + esc(seat.name) +
                 ' 的手牌" data-act="investigate" data-arg="' + seat.id + '">' +
                 '<span style="color:var(--tbl-accent)" aria-hidden="true">◉</span>' +
-                '<span style="min-width:0"><span class="font-display" style="display:block;font-weight:700;overflow-wrap:anywhere">' + esc(seat.name) + "</span>" +
+                '<span style="min-width:0"><span class="font-display" style="display:block;font-weight:700;overflow-wrap:break-word">' + esc(seat.name) + "</span>" +
                 '<span class="xs dim" style="display:block">手牌 ' + seat.handCount + " 張" +
                 (connInfo(seat).key !== "online" && connInfo(seat).key !== "bot"
                   ? '<span style="color:' + connInfo(seat).color + ';font-weight:700">・' + connInfo(seat).label + "</span>"
@@ -3345,7 +3361,7 @@
                 '" data-act="pickAccuse" data-arg="' + seat.id + '" style="border-color:' +
                 (sel ? "var(--rouge)" : "var(--border)") + ";border-width:" + (sel ? "2px" : "1px") + '">' +
                 avatar(seat) +
-                '<span class="font-display" style="min-width:0;font-weight:700;overflow-wrap:anywhere">' + esc(seat.name) + "</span>" +
+                '<span class="font-display" style="min-width:0;font-weight:700;overflow-wrap:break-word">' + esc(seat.name) + "</span>" +
                 (connInfo(seat).key === "offline" || connInfo(seat).key === "away" ? connPill(seat) : "") +
                 (ui.suspects.indexOf(seat.id) >= 0 ? '<span style="color:var(--rouge)" aria-hidden="true">⚑</span>' : "") +
               "</button>";
@@ -3618,7 +3634,7 @@
           }).join("");
           return '<div style="border:1px solid var(--border);border-radius:0.75rem;padding:10px 12px;background:var(--bg)">' +
             '<div class="anno-head" style="display:grid;grid-template-columns:minmax(0,1fr) 9.5rem;gap:8px;align-items:center">' +
-              '<span class="font-display" style="font-weight:700;overflow-wrap:anywhere">' + esc(seat.name) + "</span>" +
+              '<span class="font-display" style="font-weight:700;overflow-wrap:break-word">' + esc(seat.name) + "</span>" +
               '<select id="anno-suspicion-' + seat.id + '" class="field" style="padding:6px 8px;font-size:0.875rem" data-anno-seat="' +
                 seat.id + '" data-anno-kind="suspicion" aria-label="註記 ' + esc(seat.name) + ' 的嫌疑程度">' +
                 suspicionOpts + "</select></div>" +

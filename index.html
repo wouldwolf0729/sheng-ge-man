@@ -393,6 +393,36 @@
         border-radius: 1.4rem; padding: 0.6rem 1.4rem; font-weight: 700; text-align: center;
         line-height: 1.5; box-shadow: 0 6px 18px rgba(0,0,0,0.35); overflow-wrap: anywhere;
       }
+      /* 上一位玩家行動：固定在頂部狀態列下方，持續顯示到下一個行動取代。 */
+      .sgm-lastaction {
+        margin-top: 0.7rem; border-radius: 0.9rem; padding: 0.55rem 1rem;
+        background: var(--tbl-msg-bg); color: var(--tbl-msg-ink);
+        border: 1.5px solid var(--tbl-accent);
+        font-size: 0.98rem; line-height: 1.55; overflow-wrap: anywhere;
+        writing-mode: horizontal-tb; word-break: normal;
+      }
+      .sgm-lastaction .la-label { font-weight: 900; letter-spacing: 0.12em; white-space: nowrap; }
+      /* 玩家聊天室（畫面下方） */
+      .chat-panel { margin-top: 1.25rem; }
+      .chat-feed {
+        max-height: 16rem; overflow-y: auto; display: flex; flex-direction: column;
+        gap: 0.55rem; padding-right: 0.25rem;
+      }
+      .chat-row { display: flex; flex-direction: column; align-items: flex-start; max-width: 85%; }
+      .chat-row.mine { align-self: flex-end; align-items: flex-end; }
+      .chat-meta {
+        font-size: 0.75rem; color: var(--dim); font-weight: 700; line-height: 1.5;
+        writing-mode: horizontal-tb; word-break: normal; overflow-wrap: break-word;
+      }
+      .chat-bubble {
+        margin-top: 2px; border-radius: 0.9rem; padding: 0.5rem 0.8rem; line-height: 1.55;
+        background: var(--surface2); color: var(--text); border: 1px solid var(--border);
+        overflow-wrap: anywhere;
+      }
+      .chat-row.mine .chat-bubble { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+      .chat-form { display: flex; gap: 0.5rem; margin-top: 0.8rem; }
+      .chat-form input { flex: 1; min-width: 0; }
+      .chat-form button { flex-shrink: 0; }
       .sgm-peeked {
         border: 1.5px solid var(--tbl-bad); background: var(--tbl-peeked-bg); border-radius: 0.9rem;
         padding: 0.7rem 1rem; line-height: 1.6;
@@ -668,6 +698,36 @@
       function systemMsg(state, text) {
         state.messages.push({ id: uid(), round: state.round, seatId: null, name: "司儀", text: text, kind: "system" });
       }
+      // 上一位玩家行動：只記公開資訊。detailText 是只有相關當事人看得到的版本
+      //（例如調查對象、出牌牌面、指認對象），buildView 會依觀看者挑選，
+      // 第三方只看到不洩漏秘密的 text。
+      function setLastAction(state, seat, text, detailText, detailSeatIds) {
+        state.lastAction = {
+          id: uid(),
+          seatId: seat ? seat.id : null,
+          name: seat ? seat.name : "",
+          text: text,
+          detailText: detailText || null,
+          detailSeatIds: detailSeatIds || [],
+          round: state.round,
+          phase: state.phase,
+          at: Date.now(),
+        };
+      }
+      // 玩家聊天室：只收真人訊息，存在房間狀態裡由房主同步給所有人；
+      // 新房間是全新狀態，離開後不會把舊房間聊天帶到別的房間。
+      function appendChat(state, seat, rawText) {
+        if (!seat || seat.isBot) return null;
+        var text = String(rawText || "").trim().slice(0, 300);
+        if (!text) return null;
+        if (!Array.isArray(state.chatMessages)) state.chatMessages = [];
+        var msg = { id: uid(), seatId: seat.id, name: seat.name, text: text, at: Date.now() };
+        state.chatMessages.push(msg);
+        if (state.chatMessages.length > 100) {
+          state.chatMessages = state.chatMessages.slice(-100);
+        }
+        return msg;
+      }
       function makeCode() {
         var code = "";
         for (var i = 0; i < 5; i++) code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
@@ -682,6 +742,7 @@
           designatedType: null, usedTypes: [], investigated: {}, investigateQueue: [], roundPlayed: {},
           reveals: [], messages: [], discussQueue: [], deferredUsed: [],
           accuseQueue: [], accusations: [], winner: null, nextBotAt: 0,
+          lastAction: null, chatMessages: [],
         };
       }
       function makeHumanSeat(name) {
@@ -744,6 +805,7 @@
         state.accuseQueue = [];
         state.accusations = [];
         state.winner = null;
+        state.lastAction = null;
         state.investigateQueue = clockwiseFromFirst(state);
         state.nextBotAt = Date.now() + botDelay(state, 1200);
         state.phase = "investigate";
@@ -768,6 +830,7 @@
         state.accuseQueue = [];
         state.accusations = [];
         state.winner = null;
+        state.lastAction = null;
         state.investigateQueue = [];
         state.seats.forEach(function (seat) {
           seat.role = null; seat.hand = []; seat.peeks = [];
@@ -775,8 +838,9 @@
         });
       }
       function doInvestigate(state, seat, targetId) {
+        var target = null;
         if (targetId) {
-          var target = seatById(state, targetId);
+          target = seatById(state, targetId);
           if (!target || target.id === seat.id) throw new Error("請選擇其他玩家進行調查");
           var card = pick(target.hand);
           if (!card) throw new Error("對方已沒有手牌可看");
@@ -784,6 +848,14 @@
             round: state.round, targetId: target.id, targetName: target.name,
             type: card.type, face: card.face,
           });
+        }
+        // 公開版只說完成了調查，不寫看了誰、更不寫牌面；
+        // 只有調查者與被看的人看得到「看了誰的牌」。
+        if (target) {
+          setLastAction(state, seat, seat.name + " 完成了調查。",
+            seat.name + " 調查了 " + target.name + " 的一張手牌。", [seat.id, target.id]);
+        } else {
+          setLastAction(state, seat, seat.name + " 選擇不調查。");
         }
         state.investigated[seat.id] = true;
         state.investigateQueue = state.investigateQueue.filter(function (id) { return id !== seat.id; });
@@ -797,6 +869,7 @@
         state.phase = "play";
         state.nextBotAt = Date.now() + botDelay(state, 900);
         var first = firstSeat(state);
+        setLastAction(state, first, (first ? first.name : "先手") + " 指定本輪線索：「" + type + "」。");
         systemMsg(state, (first ? first.name : "先手") + "指定本輪線索：「" + type + "」。請各位覆蓋出牌。");
       }
       function doPlay(state, seat, cardId) {
@@ -811,6 +884,9 @@
         }
         state.roundPlayed[seat.id] = card;
         seat.playedHistory.push({ round: state.round, type: card.type, face: card.face });
+        // 未揭示前不公開牌面；只有出牌者自己看得到自己打了什麼。
+        setLastAction(state, seat, seat.name + " 已覆蓋出牌。",
+          seat.name + " 覆蓋打出「" + card.type + "・" + card.face + "」。", [seat.id]);
       }
       function revealTable(state) {
         var cards = [];
@@ -870,6 +946,7 @@
         systemMsg(state, state.winner === "innocent"
           ? "真相大白：真兇是" + (killer ? killer.name : "") + "。良人指對 " + correct + "/" + innocents.length + "，良人陣營獲勝。"
           : "迷霧未散：真兇是" + (killer ? killer.name : "") + "。良人僅指對 " + correct + "/" + innocents.length + "，壞人陣營獲勝。");
+        setLastAction(state, null, "全員已確認指認，指認結果與勝負已公開。");
       }
 
       // ---------------------------------------------------------- bot brain
@@ -1365,13 +1442,16 @@
                   id: uid(), round: state.round, seatId: current.id, name: current.name,
                   text: "選擇觀望，延至最後發言。", kind: "defer",
                 });
+                setLastAction(state, current, current.name + " 選擇觀望，延至最後發言。");
                 state.nextBotAt = (state.nextBotAt || now) + botDelay(state, 700 + Math.random() * 500);
                 continue;
               }
+              var botText = botSpeech(state, current);
               state.messages.push({
                 id: uid(), round: state.round, seatId: current.id, name: current.name,
-                text: botSpeech(state, current), kind: "speech",
+                text: botText, kind: "speech",
               });
+              setLastAction(state, current, current.name + " 發言：「" + botText + "」");
               state.discussQueue.shift();
               state.nextBotAt = (state.nextBotAt || now) + botDelay(state, 1100 + Math.random() * 900);
               continue;
@@ -1396,6 +1476,11 @@
             var targetId = botAccuse(state, accSeat);
             if (targetId && targetId !== accSeat.id) {
               state.accusations.push({ seatId: accSeat.id, targetId: targetId });
+              var accTarget = seatById(state, targetId);
+              setLastAction(state, accSeat,
+                accSeat.name + " 已確認指認（對象待全員確認後公開）。",
+                accSeat.name + " 已確認指認 " + (accTarget ? accTarget.name : "") + " 是真兇。",
+                [accSeat.id]);
             }
             state.accuseQueue = state.accuseQueue.filter(function (id) { return id !== accSeat.id; });
             state.nextBotAt = (state.nextBotAt || now) + botDelay(state, 650 + Math.random() * 550);
@@ -1486,6 +1571,21 @@
           }),
           messages: state.messages.map(function (m) {
             return { id: m.id, round: m.round, seatId: m.seatId, name: m.name, text: m.text, kind: m.kind };
+          }),
+          // 上一位玩家行動：只有當事人看得到 detail 版，其他人只看到公開版。
+          lastAction: state.lastAction ? {
+            id: state.lastAction.id,
+            seatId: state.lastAction.seatId,
+            name: state.lastAction.name,
+            text: (state.lastAction.detailText &&
+              (state.lastAction.detailSeatIds || []).indexOf(me.id) >= 0)
+              ? state.lastAction.detailText
+              : state.lastAction.text,
+            round: state.lastAction.round,
+            at: state.lastAction.at,
+          } : null,
+          chatMessages: (Array.isArray(state.chatMessages) ? state.chatMessages : []).map(function (m) {
+            return { id: m.id, seatId: m.seatId, name: m.name, text: m.text, at: m.at };
           }),
           investigateQueue: state.investigateQueue.slice(),
           discussQueue: state.discussQueue.slice(),
@@ -1584,6 +1684,9 @@
               id: uid(), round: state.round, seatId: seat.id, name: seat.name,
               text: text || "（未發言）", kind: "speech",
             });
+            setLastAction(state, seat, text
+              ? seat.name + " 發言：「" + text + "」"
+              : seat.name + " 選擇不發言，結束回合。");
             state.discussQueue.shift();
             state.nextBotAt = Date.now() + botDelay(state, 900);
             return;
@@ -1601,6 +1704,7 @@
               id: uid(), round: state.round, seatId: seat.id, name: seat.name,
               text: "選擇觀望，延至最後發言。", kind: "defer",
             });
+            setLastAction(state, seat, seat.name + " 選擇觀望，延至最後發言。");
             state.nextBotAt = Date.now() + botDelay(state, 800);
             return;
           case "accuse": {
@@ -1615,7 +1719,16 @@
             if (!target) throw new Error("找不到這位玩家");
             state.accusations.push({ seatId: seat.id, targetId: target.id });
             state.accuseQueue = state.accuseQueue.filter(function (id) { return id !== seat.id; });
+            setLastAction(state, seat,
+              seat.name + " 已確認指認（對象待全員確認後公開）。",
+              seat.name + " 已確認指認 " + target.name + " 是真兇。",
+              [seat.id]);
             // 不在此公開對象；全員確認後由 finishGame 一次公開。
+            return;
+          }
+          case "chat": {
+            if (seat.isBot) throw new Error("機器人不會在聊天室發言");
+            if (!appendChat(state, seat, args.text)) throw new Error("請先輸入訊息");
             return;
           }
           case "setBotControl": {
@@ -1726,6 +1839,9 @@
         notice: "",
         lastPhaseKey: "",
         lastMsgCount: 0,
+        chatText: "",
+        lastChatCount: 0,
+        chatScrollToBottom: false,
       };
       var noticeTimer = null;
       function setNotice(text) {
@@ -1829,7 +1945,7 @@
       }
       function clearPrivateNotes() {
         ui.annotations = {}; ui.suspects = []; ui.notes = ""; ui.speakText = "";
-        ui.selectedCard = null; ui.accuseTarget = null;
+        ui.selectedCard = null; ui.accuseTarget = null; ui.chatText = ""; ui.lastChatCount = 0;
       }
       function seatName(view, id) {
         var s = view.seats.filter(function (x) { return x.id === id; })[0];
@@ -2028,6 +2144,41 @@
             setNotice("與房主的連線中斷中，請稍候再試");
           }
         }
+      }
+      // 玩家聊天室：客人用 kind:"chat" 送給房主，房主寫入房間狀態後
+      // broadcast 給所有客人（自己也顯示）；房主／快速單人直接寫入再 broadcast。
+      // 聊天不走 act()，不會觸發機器人行動或改變上一位玩家行動。
+      function sendChat(rawText) {
+        var text = String(rawText || "").trim().slice(0, 300);
+        if (!text) return false;
+        if (client.mode === "host") {
+          if (!client.state || !appendChat(client.state, hostSeat(), text)) return false;
+          broadcast();
+          return true;
+        }
+        if (client.mode === "guest") {
+          if (client.hostConn && client.hostConn.open) {
+            client.hostConn.send({ kind: "chat", text: text });
+            return true;
+          }
+          setNotice("與房主的連線中斷中，訊息尚未送出");
+          return false;
+        }
+        return false;
+      }
+      function submitChat() {
+        var text = ui.chatText;
+        if (!String(text || "").trim()) return;
+        ui.chatText = "";
+        ui.chatScrollToBottom = true;
+        if (!sendChat(text)) {
+          ui.chatText = text; // 沒送出就把字留著，不讓玩家重打
+          ui.chatScrollToBottom = false;
+          render();
+          return;
+        }
+        // 房主已在 broadcast 裡 render；客人先把輸入框清空，訊息隨房主回傳的 view 出現。
+        if (client.mode === "guest") render();
       }
       function kickSeat(seatId, message) {
         var conn = client.conns[seatId];
@@ -2272,6 +2423,14 @@
               }
             }
             try { conn.send({ kind: "pong" }); } catch (e) { /* conn closing */ }
+            return;
+          }
+          if (data.kind === "chat") {
+            if (!boundSeatId || !client.state) return;
+            var chatter = seatById(client.state, boundSeatId);
+            if (!chatter || chatter.isBot) return;
+            markSeatOnline(chatter);
+            if (appendChat(client.state, chatter, data.text)) broadcast();
             return;
           }
           if (data.kind === "act") {
@@ -3057,6 +3216,45 @@
           '<div class="tracker-grid" style="margin-top:1rem">' + groups + "</div></section>";
       }
 
+      function chatTime(at) {
+        if (!at) return "";
+        var d = new Date(at);
+        function pad(n) { return (n < 10 ? "0" : "") + n; }
+        return pad(d.getHours()) + ":" + pad(d.getMinutes());
+      }
+      // 玩家聊天室：畫面下方，真人即時同步；自己靠右並標明（你），機器人不發言。
+      function chatHtml(view) {
+        var msgs = view.chatMessages || [];
+        var items = msgs.length === 0
+          ? '<p class="small dim center" style="margin:0">還沒有訊息，打聲招呼吧。</p>'
+          : msgs.map(function (msg) {
+              var mine = msg.seatId === view.me.seatId;
+              return '<div class="chat-row' + (mine ? " mine" : "") + '">' +
+                '<span class="chat-meta">' + esc(msg.name) + (mine ? "（你）" : "") +
+                  (msg.at ? "・" + chatTime(msg.at) : "") + "</span>" +
+                '<span class="chat-bubble">' + esc(msg.text) + "</span></div>";
+            }).join("");
+        return '<section class="panel chat-panel" aria-label="玩家聊天室">' +
+          sectionTitle("玩 家 聊 天 室") +
+          '<div id="chat-feed" class="chat-feed" aria-live="polite">' + items + "</div>" +
+          '<div class="chat-form">' +
+            '<input id="chat-input" class="field" type="text" maxlength="300" ' +
+              'aria-label="聊天訊息" placeholder="輸入訊息，Enter 送出" autocomplete="off" value="' +
+              esc(ui.chatText) + '">' +
+            '<button type="button" class="btn-primary" data-act="sendChat">送出</button>' +
+          "</div>" +
+          '<p class="xs dim" style="margin:6px 0 0">真人玩家即時同步，機器人不會發言。</p>' +
+        "</section>";
+      }
+      // 上一位玩家行動條：頂部狀態列下方，輪到下一個人／輪到自己都持續顯示。
+      function lastActionHtml(view) {
+        var la = view.lastAction;
+        var text = la && la.text
+          ? la.text + (la.seatId && la.seatId === view.me.seatId ? "（你）" : "")
+          : "尚無行動，等待第一位玩家行動。";
+        return '<p class="sgm-lastaction" role="status" aria-live="polite">' +
+          '<span class="la-label">上一位玩家：</span>' + esc(text) + "</p>";
+      }
       function lobbyHtml(view) {
         var isHost = view.me.isHost;
         var n = view.seats.length;
@@ -3134,6 +3332,7 @@
           '<div style="margin-top:1.5rem;display:flex;justify-content:center;gap:10px;flex-wrap:wrap">' +
             '<button type="button" class="btn-ghost" data-act="openRules">遊戲規則</button>' +
           "</div>" +
+          chatHtml(view) +
           trackerHtml(view) +
         "</main>";
       }
@@ -3726,6 +3925,7 @@
               (view.phase === "accuse" || view.phase === "finished" ? "var(--tbl-ink)" : "var(--tbl-dim)") + '">指認</span>' +
           "</div>";
         return '<main class="wrap sgm-main"><div class="sgm-table">' + header +
+          lastActionHtml(view) +
           '<div class="sgm-mid">' + playersPanel +
             '<div class="sgm-center">' +
               '<p class="sgm-msgcapsule" role="status">' + esc(capsuleText) + "</p>" +
@@ -3735,6 +3935,7 @@
           "</div>" +
           identityPanel +
         "</div>" +
+        chatHtml(view) +
         '<section class="panel" style="margin-top:1.25rem;padding:0.9rem 1.25rem">' +
           connectionSummaryHtml(view, false) + "</section>" +
         '<div class="sgm-below">' + notesPanel +
@@ -3769,6 +3970,9 @@
         var focusIsSelect = Boolean(focusId && active && active.tagName === "SELECT");
         var feed = document.getElementById("feed");
         var feedNearBottom = !feed || feed.scrollHeight - feed.scrollTop - feed.clientHeight < 80;
+        var chatFeed = document.getElementById("chat-feed");
+        var chatNearBottom = !chatFeed ||
+          chatFeed.scrollHeight - chatFeed.scrollTop - chatFeed.clientHeight < 80;
 
         var html;
         if (client.mode === "home" || !view) html = homeHtml();
@@ -3791,6 +3995,14 @@
           newFeed.scrollTop = newFeed.scrollHeight;
         }
         ui.lastMsgCount = view ? view.messages.length : 0;
+        var newChatFeed = document.getElementById("chat-feed");
+        var chatCount = view && view.chatMessages ? view.chatMessages.length : 0;
+        if (newChatFeed && (chatNearBottom || ui.chatScrollToBottom ||
+            (ui.lastChatCount === 0 && chatCount > 0))) {
+          newChatFeed.scrollTop = newChatFeed.scrollHeight;
+        }
+        ui.chatScrollToBottom = false;
+        ui.lastChatCount = chatCount;
         renderOverlay();
       }
       function renderOverlay() {
@@ -3951,6 +4163,7 @@
             if (event.target === el) { ui.rulesOpen = false; renderOverlay(); }
             break;
           case "dismissNotice": ui.notice = ""; renderOverlay(); break;
+          case "sendChat": submitChat(); break;
           case "toggleTheme": {
             var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
             document.documentElement.setAttribute("data-theme", next);
@@ -3989,8 +4202,14 @@
             if (btn) btn.textContent = ui.speakText.trim() ? "發言" : "不發言，結束回合";
           }
         } else if (id === "notes") ui.notes = event.target.value;
+        else if (id === "chat-input") ui.chatText = event.target.value;
       });
       document.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" && event.target.id === "chat-input") {
+          // 中文輸入法選字時的 Enter 不送出；聊天輸入也不觸發其他快捷鍵。
+          if (!event.isComposing) { event.preventDefault(); submitChat(); }
+          return;
+        }
         if (event.key === "Enter" && event.target.id === "join-code") joinRoom(ui.joinCode, false);
         if (event.key === "Escape" && ui.cardInfo) { ui.cardInfo = null; renderOverlay(); }
         else if (event.key === "Escape" && ui.rulesOpen) { ui.rulesOpen = false; renderOverlay(); }

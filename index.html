@@ -594,6 +594,77 @@
         .sgm-bigcard .bc-count { font-size: 0.62rem; line-height: 1.35; }
         .sgm-bigcard.selected { transform: translateY(-5px); }
       }
+      /* 手機直式（BGA 式）：不用左欄。頂部薄提示列 → 薄玩家列（小面板橫排）
+         → 中央調查桌面拉到最大寬 → 底部手牌一排 → 行動小藥丸貼底（sticky），
+         聊天與筆記在桌面下方。整桌縮小同屏、不橫溢；電腦版與橫式不變。 */
+      @media (max-width: 960px) and (orientation: portrait) {
+        .sgm-main { padding-left: 0.35rem; padding-right: 0.35rem; }
+        .sgm-table {
+          display: flex; flex-direction: column; gap: 0.45rem;
+          padding: 0.45rem; border-radius: 0.8rem;
+        }
+        .sgm-mid { display: contents; }
+        .sgm-top { order: 0; }
+        .sgm-table > .xs { order: 1; margin-top: 0 !important; }
+        .sgm-lastaction { order: 2; margin-top: 0; padding: 0.35rem 0.55rem; font-size: 0.76rem; }
+        .sgm-players { order: 3; }
+        .sgm-center { order: 4; }
+        .sgm-handtray { order: 5; margin-top: 0; }
+        .sgm-actions { order: 6; }
+        /* 薄提示列 */
+        .sgm-phasebar .p-desc { flex-basis: auto; font-size: 0.74rem; }
+        .sgm-phasebar .p-meta { display: inline !important; }
+        /* 薄玩家列：小面板三欄橫排，像 BGA 頂部玩家面板 */
+        .sgm-players-list {
+          display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem; padding: 0;
+        }
+        .sgm-player {
+          background: var(--tbl-panel); border: 1px solid var(--tbl-panel-border);
+          grid-template-columns: 1.45rem minmax(0, 1fr);
+          padding: 0.3rem 0.35rem; border-radius: 0.6rem; align-content: start;
+        }
+        .sgm-player.active { outline-width: 2px; }
+        .sgm-avatar { width: 1.45rem; height: 1.45rem; font-size: 0.75rem; }
+        .sgm-capsule { font-size: 0.56rem; padding: 1px 4px; min-height: 1.05rem; }
+        .sgm-pname { font-size: 0.74rem; }
+        .sgm-pname .nm { font-size: 0.8rem; }
+        .sgm-pname .sub { font-size: 0.62rem; }
+        .sgm-flag { min-height: 1.3rem; min-width: 1.3rem; font-size: 0.78rem; }
+        .sgm-players > p.xs { margin-top: 4px !important; font-size: 0.6rem !important; }
+        /* 中央桌面最大寬 */
+        .sgm-center { gap: 0.45rem; }
+        .sgm-msgcapsule { padding: 0.35rem 0.55rem; font-size: 0.74rem; }
+        .sgm-tableframe { padding: 0.5rem 0.35rem; }
+        .sgm-center .feed { max-height: 9rem; }
+        /* 底部手牌一排 */
+        .sgm-hand { flex-wrap: nowrap; gap: 0.35rem; }
+        .sgm-bigcard { flex: 1 1 0; min-width: 0; min-height: 5.4rem; }
+        .sgm-bigcard .bc-face { font-size: 1.15rem !important; overflow-wrap: anywhere; }
+        /* 行動小藥丸貼底 */
+        .sgm-actions {
+          position: sticky; z-index: 30;
+          bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+          background: var(--surface); color: var(--text);
+          border: 1px solid var(--tbl-panel-border); border-radius: 0.9rem;
+          padding: 0.5rem 0.55rem;
+          box-shadow: 0 -6px 20px rgba(0,0,0,0.28);
+          max-height: 44dvh; overflow-y: auto;
+        }
+        .sgm-actions .dim { color: var(--dim); }
+        .sgm-actions p { font-size: 0.78rem !important; }
+        .sgm-actions p.font-display { font-size: 0.86rem !important; }
+        .sgm-actions .pick-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem; }
+        .sgm-actions .pick-btn {
+          min-height: 2.35rem; padding: 0.35rem 0.3rem; font-size: 0.78rem; border-radius: 999px;
+        }
+        .sgm-actions .pick-btn .avatar { height: 1.4rem; width: 1.4rem; font-size: 0.7rem; }
+        .sgm-actions .btn-primary, .sgm-actions .btn-ghost {
+          padding: 0.5rem 0.4rem; font-size: 0.85rem; min-height: 2.5rem;
+        }
+        .sgm-actions button.font-display:not(.btn-primary):not(.btn-ghost) {
+          padding: 0.45rem 0.35rem !important; font-size: 0.85rem !important; min-height: 2.5rem;
+        }
+      }
       /* 手機／平板橫式（高度矮）：縮小間距與牌面，文字仍完整顯示、不被蓋住 */
       @media (orientation: landscape) and (max-height: 540px) {
         .sgm-main { padding-top: 0.6rem; }

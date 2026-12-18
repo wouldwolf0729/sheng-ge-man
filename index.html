@@ -4466,5 +4466,35 @@
         if (ui.joinCode) setNotice("已帶入房間碼 " + ui.joinCode + "，輸入名字後按「加入」即可");
       })();
     </script>
-  </body>
+  <style>
+.full-rules-bottom{box-sizing:border-box;width:100%;max-width:100%;margin:28px 0 0;padding:14px 18px 28px;border-top:2px solid var(--line,var(--border,#bbb));background:var(--panel,var(--surface,#ffffff));color:var(--ink,var(--text,#111111));font-size:15px;line-height:1.8;overflow-wrap:anywhere}
+html[data-theme="dark"] .full-rules-bottom{background:var(--panel,var(--surface,#111111));color:var(--ink,var(--text,#ffffff))}
+.full-rules-bottom>summary{cursor:pointer;font-weight:800;font-size:17px;min-height:44px;display:flex;align-items:center;max-width:920px;margin:0 auto;color:inherit}
+.full-rules-bottom .frb-body{max-width:920px;margin:6px auto 0;color:inherit}
+.full-rules-bottom h3{margin:18px 0 6px;font-size:16px;color:inherit}
+.full-rules-bottom p,.full-rules-bottom li{color:inherit}
+.full-rules-bottom ul,.full-rules-bottom ol{margin:6px 0;padding-left:1.4em}
+.full-rules-bottom .frb-table{overflow-x:auto;max-width:100%}
+.full-rules-bottom table{border-collapse:collapse;width:100%;min-width:320px;text-align:center}
+.full-rules-bottom th,.full-rules-bottom td{border:1px solid var(--line,var(--border,#bbb));padding:5px 7px;color:inherit}
+@media(max-width:640px){.full-rules-bottom{padding:12px 14px 24px;font-size:14px}}
+</style>
+<details class="full-rules-bottom"><summary>完整規則（點開／收合）</summary><div class="frb-body">
+<h3>人數與目標</h3><p>5～11 人。歌女魂斷，滿座皆疑：真兇暗中藏證、幫兇人前亂局、良人須找出真兇。身分祕密發放，壞人（真兇＋幫兇）彼此也不知道對方是誰。</p>
+<h3>設置：身分</h3><p>真兇固定 1 人；壞人與良人持平，奇數局壞人少 1 名幫兇。</p>
+<div class="frb-table"><table><tr><th>人數</th><td>5</td><td>6</td><td>7</td><td>8</td><td>9</td><td>10</td><td>11</td></tr><tr><th>真兇／幫兇／良人</th><td>1／1／3</td><td>1／2／3</td><td>1／2／4</td><td>1／3／4</td><td>1／3／5</td><td>1／4／5</td><td>1／4／6</td></tr></table></div>
+<h3>設置：案件卡牌</h3><p>五種線索類型，每類 4 款牌面，全場數量依下列順序為 2、3、4、5 張。每人開局手牌為五種類型各 1 張，共 5 張。</p><ul>
+<li>時間：戊（2張）、亥（3張）、子（4張）、丑（5張）</li>
+<li>地點：茶室（2張）、貴賓房（3張）、天台花園（4張）、後巷（5張）</li>
+<li>人物：鸝鶯（2張）、翠曲（3張）、夢霞（4張）、素月（5張）</li>
+<li>兇器：毒藥（2張）、匕首（3張）、鈍器（4張）、繩索（5張）</li>
+<li>動機：貪財（2張）、仇恨（3張）、情慾（4張）、背叛（5張）</li></ul>
+<h3>流程（共三輪，每輪依序）</h3><ol>
+<li><b>調查</b>：由先手起順時針輪流（不是同時），每人輪到時可隨機偷看任一玩家 1 張手牌後歸還（不可看身分牌），也可以不調查。被看的玩家會知道是誰看的，也會知道對方看到哪一張。</li>
+<li><b>出牌</b>：先手（持墨花硬幣，每輪順時針輪換）指定一種未曾出過的類型。良人與幫兇須打出指定類型，真兇須打出「非」指定類型。所有牌覆蓋混洗後公開置於桌面，不公開出牌者——桌面上那張異類牌，就是真兇藏的證。</li>
+<li><b>討論</b>：由先手起順時針發言，可以說謊。每人每輪可「觀望」一次，延至最後發言。私人筆記裡有註記選單，可記下每個人宣稱打出的牌與嫌疑程度，對照桌面張數找矛盾（只有自己看得到）。</li></ol>
+<h3>指認與勝負</h3><p>三輪結束後，全體同時指認真兇，不用依序等待；選好對象按確認後就不能更改，也不可棄權。全員確認後才一次公開所有指認。良人陣營必須全數指對才獲勝，否則壞人勝；8～9 人局容許 1 名良人指錯，10～11 人局容許 2 名。</p>
+<h3>網頁版說明</h3><p>機器人難度簡單／中等／困難／專家（預設中等，全房共用，含託管座位），速度超慢／慢／中／快（預設中）；全真人對局不顯示機器人難度。機器人只用自己合法可見的資訊，不偷看他人手牌或身分。切到背景不會被踢或顯示斷線；房主斷線由最早加入的在線真人接手主持、房間碼不變。點桌面或手牌牌面可看說明；牌面張數表可對照全場／桌面／自己手牌數量。下一局清除上一場筆記與標記。</p>
+</div></details>
+</body>
 </html>
